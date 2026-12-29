@@ -32,7 +32,7 @@ function createCampusClimate(scene,d,clock,sun,light,hemi){
       .lerp(new T.Vector3(1,dusk?.597:.714,dusk?.468:.697),glow)
       .lerp(new T.Vector3(.112,.179,.329).multiplyScalar(1-.17*rain+.55*snow),night);
   // Custom landscape shaders and Three.js materials use separate fog paths.
-  haze.value=sky==='sunny'?0:1+.23*cloud+.21*rain+.39*snow;
+  haze.value=sky==='sunny'?0:rain?.49:snow?.57:.34;
   scene.fog=haze.value?weatherFog:null;
   if(scene.fog){
    scene.fog.color.setRGB(...horizon.value.toArray()).convertSRGBToLinear();

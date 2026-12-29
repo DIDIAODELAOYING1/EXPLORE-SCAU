@@ -3,6 +3,8 @@ function createGarden(scene,d,clock,matrix,depth,sun,climate) {
  if(!d.beds)return ()=>{};
  const {pxyz:q,pstate:v}=d, grid=new Map(),groups=[],buckets=[],visible=[];
  const mobileLimit=mobile?.77:1;
+ const distanceLimit=[150,150,150,150,150,88,58,58];
+ const span=Math.ceil(Math.max(...distanceLimit)/32);
  for(let j=0;j<d.beds;j++){
   const key=Math.floor(q[3*j]/576)*512+Math.floor(q[3*j+1]/576);
   if(!grid.has(key))grid.set(key,[]);
@@ -45,7 +47,8 @@ function createGarden(scene,d,clock,matrix,depth,sun,climate) {
      c=pigment*(vec3(.61,.71,.87)+vis*vec3(.59,.45,.24)*(.31+.69*side));
      c+=vec3(.16,.14,.048)*edge*vis*max(0.,t-.2);
      c*=.70+.30*smoothstep(-.03,.73,t);
-     c=mix(c*tone,horizon,.12*smoothstep(8.,80.,distance(p,cameraPosition)*haze));
+     float depth=distance(p,cameraPosition)*haze;
+     c=mix(c*tone,horizon,.128*smoothstep(8.,87.,depth)+.872*smoothstep(54.,241.,depth));
      gardenPoint=p;
      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,
@@ -74,7 +77,7 @@ function createGarden(scene,d,clock,matrix,depth,sun,climate) {
   geo.setAttribute('position',new T.BufferAttribute(a,3));geo.computeVertexNormals();
   geo.setAttribute('faceN',geo.getAttribute('normal'));geo.deleteAttribute('normal');
   geo.setAttribute('leaf',new T.BufferAttribute(b,3,true));
-  const cap=Math.ceil((lod?[630,390,380,380,380,460,260,220]:[105,78,72,64,64,122,64,75])[kind]*mobileLimit);
+  const cap=Math.ceil((lod?[780,450,380,380,380,645,260,240]:[105,78,72,64,64,122,64,75])[kind]*mobileLimit);
   const mesh=new T.InstancedMesh(geo,paint,cap);
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.frustumCulled=false;mesh.visible=false;mesh.count=0;mesh.name='花境 '+kind+' / '+lod;
@@ -88,13 +91,13 @@ function createGarden(scene,d,clock,matrix,depth,sun,climate) {
   oldX=x;oldY=y;
   const px=Math.floor(x/32),py=Math.floor(y/32);
   for(const p of buckets)p.length=0;
-  for(let i=px-4;i<=px+4;i++)for(let k=py-4;k<=py+4;k++){
+  for(let i=px-span;i<=px+span;i++)for(let k=py-span;k<=py+span;k++){
    const list=grid.get(i*512+k);
    if(!list)continue;
    for(let n of list){
     const dx=q[3*n]/18-x,dy=q[3*n+1]/18-y,dist=dx*dx+dy*dy;
     const kind=v[4*n+3];
-    if(dist>(kind<5?10000:kind===5?3600:1521))continue;
+    if(dist>distanceLimit[kind]**2)continue;
     visible[n]=dist;
     buckets[kind*2].push(n)
    }
@@ -107,7 +110,7 @@ function createGarden(scene,d,clock,matrix,depth,sun,climate) {
     const mesh=visible[n]<(j<10?625:324)&&near.count<near.instanceMatrix.count?near:far;
     if(mesh.count===mesh.instanceMatrix.count)break;
     const s=n*4,l=n*3,a=v[s+2]/40,c=Math.cos(a),t=Math.sin(a);
-    const shrink=clamp(((j<10?100:(j===10?60:39))-Math.sqrt(visible[n]))*.12,.025,1);
+    const shrink=clamp((distanceLimit[j/2]-Math.sqrt(visible[n]))*.095,.025,1);
     const r=v[s+1]*.01*shrink;
     mat.set(r*c,0,r*t,q[l]/18, 0,v[s]*.01*shrink,0,q[l+2]/500, -r*t,0,r*c,-q[l+1]/18, 0,0,0,1);
     mesh.setMatrixAt(mesh.count++,mat)

@@ -40,11 +40,9 @@ function createWorld(scene,renderer,d,clouds,illumination){
  // Geometry-only tools do not construct a renderer or load the climate module.
  const climate=renderer?createCampusClimate(scene,d,clock,sun,light,hemi):{uniforms:{}};
  const climateUniforms=climate.uniforms;
- const distant=renderer?clearBackdrop(d,climateUniforms,lightDir):null;
- if(distant)scene.add(distant);
+
  function setClimate(weather,season,hour){
    climate.setClimate(weather,season,hour);
-   distant.visible=weather==='sunny';
    sx=Infinity; // invalidate directional shadows even while standing still
  }
  const mk=new T.Matrix4(),rshadow=new T.WebGLRenderTarget(256,256,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
@@ -146,7 +144,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
     varying vec3 flatN;
     varying vec4 vColor;
     varying vec3 wp;
-    void main(){wp=position;vColor=tint;flatN=faceN;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    void main(){wp=(modelMatrix*vec4(position,1.)).xyz;vColor=tint;flatN=faceN;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
    `,
    fragmentShader:`
    varying vec3 flatN;
@@ -470,47 +468,34 @@ function createWorld(scene,renderer,d,clouds,illumination){
   const i=(x+2176)/16,j=(y+1344)/16,u=Math.floor(i),v=Math.floor(j),a=i-u,b=j-v,p=d.terrain[v],q=d.terrain[v+1];
   return .01*(a+b<=1?p[u]*(1-a-b)+p[u+1]*a+q[u]*b:q[u+1]*(a+b-1)+p[u+1]*(1-b)+q[u]*(1-a));
  }
- function makeTile(t){
-  let {x,y,n,q,c}=t;
-  let p=new Float32Array(n*9),rgb=new Uint8Array(n*12),faceN=new Int8Array(n*9),tris=[];
-  for(let i=0;i<n;i++){
-   let ia=i*9,j=i*4,mat=c[j+3];
-   for(let k=0;k<3;k++){
-    const s=ia+k*3,b=i*12+k*4;
-    p[s]=x+q[s]*.005;p[s+1]=25+q[s+2]*.002;p[s+2]=-y-q[s+1]*.005;
-    rgb[b]=c[j];rgb[b+1]=c[j+1];rgb[b+2]=c[j+2];rgb[b+3]=mat;
-   }
-   const ux=q[ia+3]-q[ia],uy=.4*(q[ia+5]-q[ia+2]),uz=q[ia+1]-q[ia+4];
-   const vx=q[ia+6]-q[ia],vy=.4*(q[ia+8]-q[ia+2]),vz=q[ia+1]-q[ia+7];
-   const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
-   const inv=127/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1.);
-   for(let k=ia;k<ia+9;k+=3){faceN[k]=Math.round(nx*inv);faceN[k+1]=Math.round(ny*inv);faceN[k+2]=Math.round(nz*inv)}
+ const batches=renderer?campusBatches(d.tiles,root,terrainMat):null;
+ if(renderer)addOuterGround(d.terrain,root,terrainMat);
+ // Collision queries need only local walkable surfaces, independent of the view range.
+ function indexFloor(t){
+  const {x,y,n,q,c}=t,tris=[];
+  for(let i=0,ia=0;i<n;i++,ia+=9){
+   const mat=c[i*4+3];
    if(mat===0||mat>=10||mat===7||mat===4||mat===8)continue;
-   let ax=p[ia],ay=-p[ia+2],az=p[ia+1],bx=p[ia+3],by=-p[ia+5],cx=p[ia+6],cy=-p[ia+8];
+   const ax=x+q[ia]*.005,ay=y+q[ia+1]*.005,az=25+q[ia+2]*.002;
+   const bx=x+q[ia+3]*.005,by=y+q[ia+4]*.005,cx=x+q[ia+6]*.005,cy=y+q[ia+7]*.005;
    let det=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
    if(Math.abs(det)<.004)continue;
-   const tri=[ax,ay,az,(cy-ay)/det,(ax-cx)/det,(ay-by)/det,(bx-ax)/det,p[ia+4]-az,p[ia+7]-az];
+   const tri=[ax,ay,az,(cy-ay)/det,(ax-cx)/det,(ay-by)/det,(bx-ax)/det,(q[ia+5]-q[ia+2])*.002,(q[ia+8]-q[ia+2])*.002];
    tris.push(tri);
    indexArea(tileGrid,Math.min(ax,bx,cx),Math.min(ay,by,cy),Math.max(ax,bx,cx),Math.max(ay,by,cy),tri);
   }
   t.tris=tris;
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.BufferAttribute(p,3));
-  geo.setAttribute('faceN',new T.BufferAttribute(faceN,3,true));
-  geo.setAttribute('tint',new T.BufferAttribute(rgb,4,true));
-  t.mesh=new T.Mesh(geo,terrainMat);
-  root.add(t.mesh);
  }
  let oldX=Infinity,oldY=Infinity,sx=Infinity,sy=Infinity;
  function stream(x,y){
+  batches?.update(x,y);
   if((oldX-x)**2+(oldY-y)**2<64)return;
   oldX=x;oldY=y;
   let purge=false;
   for(let t of d.tiles){
    const r2=(t.x-x)**2+(t.y-y)**2;
-   if(r2<304*304&&!t.mesh)makeTile(t);
-   else if(r2>347*347&&t.mesh){
-    root.remove(t.mesh);t.mesh.geometry.dispose();t.mesh=null;
+   if(r2<304*304&&!t.tris)indexFloor(t);
+   else if(r2>347*347&&t.tris){
     for(let tri of t.tris)tri.dead=true;
     t.tris=null;purge=true;
    }
@@ -543,84 +528,121 @@ function createWorld(scene,renderer,d,clouds,illumination){
     scene.overrideMaterial=null;sky.visible=true;climate.hideEffects(false);
    }
  }
- return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate};
+ return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,setRange:batches?.setRange};
 }
 
 
-// Opaque low-detail backdrop for clear weather. Reuse large faces of the real
-// campus, without expanding the active collision grid or the shadow pass.
-function clearBackdrop(d,climate,lightDir){
- const positions=[],paint=[];
- const mark=(x,z,y,r,g,b,k)=>{positions.push(x,z,-y);paint.push(r,g,b,k)};
- // The far ground continues under the streamed 80 m tiles, even outside the walls.
- const ground=(x,y)=>mark(x*16-2176,d.terrain[y][x]*.01-1.2,y*16-1344,104,159,84,1);
- for(let y=0;y<d.terrain.length-2;y+=2)for(let x=0;x<d.terrain[y].length-2;x+=2){
-  ground(x,y);ground(x+2,y);ground(x,y+2);
-  ground(x+2,y+2);ground(x,y+2);ground(x+2,y)
- }
- for(const {q,c,x,y} of d.tiles)for(let j=3,i=0;j<c.length;j+=4,i+=9){
-  const m=c[j];
-  if(m===1||m===3||m===11||m>=14)continue;
-  const u=q[i+3]-q[i],v=q[i+4]-q[i+1],w=.4*(q[i+5]-q[i+2]);
-  const a=q[i+6]-q[i],b=q[i+7]-q[i+1],h=.4*(q[i+8]-q[i+2]);
-  const nx=v*h-w*b,ny=w*a-u*h,nz=u*b-v*a;
-  const road=m===2||m===8,water=m===4;
-  const minArea=road||water?10:m===7?34:m===0?48:26;
-  if(nx*nx+ny*ny+nz*nz<(minArea*80000)**2)continue;
-  for(let k=i;k<i+9;k+=3){
-   mark(x+q[k]*.005,25+q[k+2]*.002,y+q[k+1]*.005,
-    road?75:water?55:c[j-3],road?87:water?155:c[j-2],road?110:water?188:c[j-1],0)
+// Trees extend past the last street tiles. Continue the original 16 m
+// elevation grid to its boundary without drawing over the campus itself.
+function addOuterGround(heights,root,material){
+ const rows=heights.length,cols=heights[0].length;
+ const xyz=[],dye=[],normals=[],indices=[],ids=new Map();
+ function vertex(row,col){
+  const key=row*cols+col;
+  if(!ids.has(key)){
+   ids.set(key,xyz.length/3);
+   xyz.push(16*col-2176,heights[row][col]*.01-.18,1344-16*row);
+   dye.push(148,176,98,1);normals.push(0,127,0)
   }
+  return ids.get(key)
  }
- // One camera-facing crown per distant tree.
- for(const [x,y,z,h,r] of d.planting){
-  const tint=Math.round(26*Math.abs(Math.sin(x+y)));
-  for(let k=2;k<=4;k++)mark(x,z+h*.66,y,71+tint,134+tint,76, k)
+ for(let r=0;r<rows-1;r++)for(let c=0;c<cols-1;c++){
+  if(Math.abs(16*c-2168)<1776&&Math.abs(16*r-1336)<1056)continue;
+  const a=vertex(r,c),b=vertex(r,c+1),e=vertex(r+1,c),f=vertex(r+1,c+1);
+  indices.push(a,b,e,f,e,b)
  }
  const geo=new T.BufferGeometry();
- geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
- geo.setAttribute('dye',new T.Uint8BufferAttribute(paint,4,true));
- const mesh=new T.Mesh(geo,new T.ShaderMaterial({
-  side:T.DoubleSide,uniforms:{...climate,lightDir},
-  vertexShader:String.raw`
-   attribute vec4 dye;
-   varying vec3 col;
-   varying vec3 point;
-   varying float kind;
-   uniform vec4 season;
-   void main(){
-    point=position;
-    kind=floor(dye.w*255.+.5);
-    col=dye.rgb;
-    if(kind>.5){
-     col=mix(col,vec3(.83,.43,.19)+.28*(col.g-.46),season.y);
-     col=mix(col,vec3(.55,.58,.47),season.z*.65);
-     col.r*=1.-.28*season.x;
-    }
-    vec4 v=modelViewMatrix*vec4(position,1.);
-    if(kind>1.5){
-     if(distance(cameraPosition.xz,position.xz)<256.){gl_Position=vec4(2.,2.,2.,1.);return;}
-     v.xy+=kind<2.5?vec2(-6.,-2.6):kind<3.5?vec2(6.,-2.6):vec2(0.,5.1);
-    }
-    gl_Position=projectionMatrix*v;
-    gl_Position.z+=.000027*gl_Position.w;
-   }`,
-  fragmentShader:String.raw`
-   varying vec3 col,point;
-   varying float kind;
-   uniform vec3 tone,lightDir;
-   void main(){
-    if(distance(point.xz,cameraPosition.xz)<214.)discard;
-    vec3 c=col;
-    if(kind<.5){
-     vec3 n=normalize(cross(dFdx(point),dFdy(point)));
-     c*=.72+.31*max(0.,dot(n,lightDir));
-     if(abs(n.y)<.55)c=mix(c,vec3(.20,.32,.46),.38*step(.45,fract(point.y*.315)));
-    }
-    gl_FragColor=vec4(c*tone,1.);
-   }`
- }));
- mesh.layers.set(1);mesh.renderOrder=2;
- return mesh
+ geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+ geo.setAttribute('faceN',new T.Int8BufferAttribute(normals,3,true));
+ geo.setAttribute('tint',new T.Uint8BufferAttribute(dye,4,true));
+ geo.setIndex(indices);
+ const ground=new T.Mesh(geo,material);
+ ground.name='外围地形';ground.layers.set(1);root.add(ground)
 }
 
+// Each source triangle belongs to just one batch. Large faces stay visible
+// across campus, then windows and finally small fixtures are added locally.
+function campusBatches(tiles,root,material){
+ const groups=[new Map(),new Map(),new Map()];
+ for(const t of tiles){
+  const {q,c,n}=t;
+  const tiers=t.tiers=new Uint8Array(n),counts=[0,0,0];
+  for(let i=0,j=0;i<n;i++,j+=9){
+   const m=c[i*4+3];
+   let level=0;
+   if(m===0||m>=10){
+    // Cross product in quantized coordinates. 80,000 units = one square metre.
+    const u=q[j+3]-q[j],v=q[j+4]-q[j+1],w=.4*(q[j+5]-q[j+2]);
+    const a=q[j+6]-q[j],b=q[j+7]-q[j+1],h=.4*(q[j+8]-q[j+2]);
+    const area2=((v*h-w*b)**2+(w*a-u*h)**2+(u*b-v*a)**2)/6.4e9;
+    level=area2>=(m===0?64:16)?0:area2>=(m===0?1:.1156)?1:2
+   }
+   counts[level]++;tiers[i]=level
+  }
+  // Group distant geometry into 320 m sectors. Small, dense props keep
+  // their original 80 m cells for tight frustum culling and cheap disposal.
+  for(let level=0;level<3;level++){
+   if(!counts[level])continue;
+   const size=320>>level,x=(Math.floor(t.x/size)+.5)*size,y=(Math.floor(t.y/size)+.5)*size;
+   const map=groups[level],key=x*10000+y;
+   if(!map.has(key))map.set(key,{x,y,tiles:[],n:0,mesh:null});
+   const g=map.get(key);g.tiles.push(t);g.n+=counts[level]
+  }
+ }
+ function load(g,level){
+  let p=new Int16Array(g.n*9);
+  const rgb=new Uint8Array(g.n*12),normals=new Int8Array(g.n*9);
+  let radius2=0,s=0,b=0;
+  for(const t of g.tiles){
+   const {n,q,c,tiers}=t,ox=(t.x-g.x)*200,oz=(g.y-t.y)*200;
+   for(let i=0,j=0;i<n;i++,j+=9){
+    if(tiers[i]!==level)continue;
+    const ux=q[j+3]-q[j],uy=.4*(q[j+5]-q[j+2]),uz=q[j+1]-q[j+4];
+    const vx=q[j+6]-q[j],vy=.4*(q[j+8]-q[j+2]),vz=q[j+1]-q[j+7];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    const inv=127/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1);
+    const ax=Math.round(nx*inv),ay=Math.round(ny*inv),az=Math.round(nz*inv);
+    for(let k=j;k<j+9;k+=3){
+     const x=ox+q[k],y=q[k+2],z=oz-q[k+1];
+     // Only a few sectors contain unusually long triangles across their edges.
+     if(p.BYTES_PER_ELEMENT===2&&(Math.abs(x)>32767||Math.abs(z)>32767))p=new Float32Array(p);
+     p[s]=x;p[s+1]=y;p[s+2]=z;
+     radius2=Math.max(radius2,x*x+y*y*.16+z*z);
+     normals[s++]=ax;normals[s++]=ay;normals[s++]=az;
+     rgb[b++]=c[4*i];rgb[b++]=c[4*i+1];rgb[b++]=c[4*i+2];rgb[b++]=c[4*i+3]
+    }
+   }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.BufferAttribute(p,3));
+  geo.setAttribute('faceN',new T.BufferAttribute(normals,3,true));
+  geo.setAttribute('tint',new T.BufferAttribute(rgb,4,true));
+  geo.boundingSphere=new T.Sphere(new T.Vector3(),Math.sqrt(radius2)+1);
+  const mesh=g.mesh=new T.Mesh(geo,material);
+  mesh.position.set(g.x,25,-g.y);mesh.scale.set(.005,.002,.005);
+  mesh.matrixAutoUpdate=false;mesh.updateMatrix();mesh.name=['校园轮廓','建筑立面','近景细节'][level];
+  root.add(mesh)
+ }
+ for(const g of groups[0].values())load(g,0);
+ let limits=[Infinity,960,480],lastX=Infinity,lastY=Infinity;
+ function setRange(choice){
+  limits=[[Infinity,640,352],[Infinity,960,480],[Infinity,1280,640]][choice];
+  lastX=Infinity
+ }
+ function update(x,y){
+  if((x-lastX)**2+(y-lastY)**2<64)return;
+  const margin=Number.isFinite(lastX)?48:0;
+  lastX=x;lastY=y;
+  for(let level=1;level<=2;level++){
+   const r=limits[level];
+   for(const g of groups[level].values()){
+    const r2=(g.x-x)**2+(g.y-y)**2;
+    if(!g.mesh&&r2<=r*r)load(g,level);
+    else if(g.mesh&&r2>(r+margin)**2){
+     root.remove(g.mesh);g.mesh.geometry.dispose();g.mesh=null
+    }
+   }
+  }
+ }
+ return {update,setRange}
+}

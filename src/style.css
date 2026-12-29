@@ -71,3 +71,10 @@
 @media(max-aspect-ratio:4/5),(max-width:708px){#altimeter{top:calc(var(--top) + 7.45em);left:var(--left);bottom:auto;transform:none}}
 @media(max-aspect-ratio:4/5){#weather{align-items:flex-end;justify-content:center;padding:10px 10px max(env(safe-area-inset-bottom),10px)}.skycard{width:min(98vw,420px);padding:13px 16px;gap:9px}.utility{gap:.46em}}
 @media(max-height:450px){.skycard{width:min(292px,52vw);gap:7px;padding:11px 14px}.skyset button,#finishSky{height:34px}#weathers button{height:51px}#times button{height:27px}.clockrow{margin-bottom:-4px}}
+
+.view-range{background:#e7f2f2;border-radius:15px;padding:10px 12px;margin-bottom:13px}
+#sight{display:flex;align-items:center;gap:5px}
+#sight strong{margin-right:auto;font-size:14px;white-space:nowrap}
+#sight button{background:#f9fdfd;border-radius:10px;padding:0 10px;min-width:44px;min-height:37px;flex:0 1 19%;font-size:13px}
+#sight [aria-pressed=true]{background:#14796d;color:white}
+#sightInfo{display:block;color:#40636a;line-height:1.5;font-size:12px;margin-top:6px}

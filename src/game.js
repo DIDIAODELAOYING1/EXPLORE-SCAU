@@ -2,7 +2,7 @@ const GEARS=[30,70,120], TOP_KMH=GEARS[2], TOP_MPS=TOP_KMH/3.6;
 async function play(){
  const [d,models,clouds,illumination]=await Promise.all([openCampus(),inflateAsset('models'),new T.TextureLoader().loadAsync(skyImage),new T.TextureLoader().loadAsync(staticImage)]);
  const canvas=$('view'),r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
- const sc=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.215,1480);
+ const sc=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.215,4400);
  cam.layers.enable(1);
  const world=createWorld(sc,r,d,clouds,illumination),player=createRider(models);sc.add(player.root);world.shadeRider(player.root);
  let tune=0,auto=mobile?1.42:1.5,camMode=0,dialog='',head=0,preview=1,lookAt=0,track=null,hoist=false,holdTime=-1,stuntTime=0;
@@ -155,6 +155,20 @@ async function play(){
  $('pause').onclick=()=>show('settings');
  for(let el of document.querySelectorAll('.close'))el.onclick=()=>show('');
  $('back').onclick=()=>{show('');jump(gate);camMode=0};
+ const rangeOptions=[...$('sight').querySelectorAll('button')];
+ function setSight(choice,save=false){
+  world.setRange(choice);
+  rangeOptions.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===choice)));
+  $('sightInfo').textContent=['建筑立面约 640 m · 精细构件约 352 m','建筑立面约 960 m · 精细构件约 480 m','建筑立面约 1,280 m · 精细构件约 640 m'][choice];
+  if(save)try{localStorage.setItem('explore-scau.range.v1',String(choice))}catch{}
+ }
+ let selectedSight=1;
+ try{
+  const saved=localStorage.getItem('explore-scau.range.v1');
+  if(['0','1','2'].includes(saved))selectedSight=Number(saved)
+ }catch{}
+ rangeOptions.forEach((b,j)=>b.onclick=()=>setSight(j,true));
+ setSight(selectedSight);
  $('quality').onclick=()=>{tune=(tune+1)%3;resize();$('quality').textContent='画质 · '+['自动','流畅','高清'][tune]};
  if(!document.documentElement.requestFullscreen)$('screen').hidden=true;
  $('screen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('screen').textContent='暂不支持全屏'}};

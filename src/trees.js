@@ -5,6 +5,15 @@ function createTrees(scene, planting, floor, lightDir, climate) {
   let seed=52025;
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const clock={value:0};
+  const treeRange=460;
+  const seasonalColor=`
+    vec3 canopyColor(vec3 base,float phase){
+      float hue=.5+.5*sin(phase*2.71);
+      if(season.x>.5)return mix(vec3(.146,.454,.286),vec3(.321,.628,.271),hue);
+      if(season.y>.5)return mix(vec3(.768,.265,.084),vec3(.967,.703,.156),hue);
+      if(season.z>.5)return mix(vec3(.228,.38,.357),vec3(.452,.527,.437),hue);
+      return base;
+    }`;
   function leafAtlas() {
     if(typeof document==='undefined')return new T.Texture();
     const el = document.createElement('canvas');
@@ -53,11 +62,12 @@ function createTrees(scene, planting, floor, lightDir, climate) {
     return tex;
   }
   const paint=new T.ShaderMaterial({
-    side:T.DoubleSide, fog:true,
-    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),...climate,lightDir,treeTime:clock,atlas:{value:leafAtlas()}},
+    side:T.DoubleSide,
+    uniforms:{...climate,lightDir,treeTime:clock,atlas:{value:leafAtlas()}},
     vertexShader:`
       #include <common>
-      #include <fog_pars_vertex>
+      varying float mist;
+      uniform float haze;
       uniform float treeTime;
       uniform vec4 weather,season;
       uniform vec3 lightDir;
@@ -65,6 +75,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       attribute vec3 rounded;
       varying vec3 albedo;
       varying vec4 brush;
+      ${seasonalColor}
       void main(){
         vec3 p=position;
         brush=vec4(0.);
@@ -73,11 +84,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
         vec3 n=normalize(axes*(invScale*mix(normal,rounded,style.x<0. ? .59 : .91)));
         vec3 light=lightDir;
         float phase=dot(instanceMatrix[3].xz,vec2(.071,-.143));
-        vec3 base=instanceColor;
-        float hue=.5+.5*sin(phase*2.71);
-        if(season.x>.5)base=mix(vec3(.146,.454,.286),vec3(.321,.628,.271),hue);
-        if(season.y>.5)base=mix(vec3(.768,.265,.084),vec3(.967,.703,.156),hue);
-        if(season.z>.5)base=mix(vec3(.228,.38,.357),vec3(.452,.527,.437),hue);
+        vec3 base=canopyColor(instanceColor,phase);
         bool bloom=base.r>base.g;
         float sun=dot(n,light);
         float direct=mix(smoothstep(-.24,1.,sun),.35+.28*n.y,weather.z*.7);
@@ -142,15 +149,15 @@ function createTrees(scene, planting, floor, lightDir, climate) {
           mvPosition.z+=scale*.173;
         }
         gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
+        float d=length(mvPosition.xyz)*haze;
+        mist=.128*smoothstep(8.,87.,d)+.872*smoothstep(54.,241.,d);
       }`,
     fragmentShader:`
-      #include <fog_pars_fragment>
+      varying float mist;
       varying vec3 albedo;
       varying vec4 brush;
       uniform sampler2D atlas;
       uniform vec3 tone,horizon;
-      uniform float haze;
       void main(){
         vec3 c=albedo;
         if(brush.z>.5){
@@ -170,21 +177,23 @@ function createTrees(scene, planting, floor, lightDir, climate) {
           c+=coverage*(mix(vec3(.36,.283,.174),vec3(.301,.424,.325),brush.w)*light+flower.b*.17);
           c=mix(c,vec3(.539,.703,.42)+light*.28,flower.g*coverage*.47);
         }
-        gl_FragColor=vec4(c*tone,1.);
-        #ifdef USE_FOG
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,horizon,.124*smoothstep(8.,87.,vFogDepth*haze));
-        #endif
-        #include <fog_fragment>
+        gl_FragColor=vec4(mix(c*tone,horizon,mist),1.);
       }`
   });
   function treeGeometry(level,spire){
     const pts=[],styles=[],normals=[],uvs=[];
     const near=level===0,distant=level===2;
+    const shared=new Map(),indices=[];
     const at=(o,a,r,h)=>[o[0]+Math.cos(a)*r,o[1]+h,o[2]+Math.sin(a)*r];
     // A point stores a continuous surface normal as well as the position.
     // Mixing this normal with the face normal retains the facets at a soft edge.
     function face(a,b,c,kind,light,bias=0){
       for(const v of [a,b,c]){
+        // Reuse all ring vertices in the small tree meshes (20 instead of 90).
+        if(distant){
+          if(shared.has(v)){indices.push(shared.get(v));continue}
+          indices.push(shared.size);shared.set(v,shared.size);
+        }
         pts.push(v[0],v[1],v[2]);
         normals.push(v[3]||0,v[4]||0,v[5]||0);
         styles.push(distant&&kind===1 ? .94 : kind,light,bias);uvs.push(0,0);
@@ -215,7 +224,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
     function tuft(o,r,h,az,light,id,detail=0){
       seed=41376+id*319;
       const sides=detail===3?6:detail===2?4:detail===1?5:6;
-      const profile=detail===3?[[.91,-.37],[.86,.405]]:
+      const profile=detail===3?(spire?[[.95,-.55],[.57,.18]]:[[.91,-.37],[.86,.405]]):
         detail===2?[[1.02,.015]]:detail===1?[[.86,-.38],[.893,.38]]:
         [[.735,-.58],[1,.008],[.798,.574]];
       const lean=.13+.15*rand(),angle=az+.18*rand(),stretch=.82+.14*rand();
@@ -323,13 +332,16 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
     }
     geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+    if(distant)geo.setIndex(indices);
     geo.computeVertexNormals();return geo;
   }
-  const limit=[36,132,1120], pools=[];
+  const limit=[36,132,3000], pools=[];
   for(let level=0; level<3; level++) {
     const row=[];
-    for(let k=0;k<(level===2?1:2);k++){
-      const m = new T.InstancedMesh(treeGeometry(level,k),paint,limit[level]);
+    for(let k=0;k<2;k++){
+      const cap=level===2&&k===1?planting.filter(t=>t[5]===5).length:limit[level];
+      const m = new T.InstancedMesh(treeGeometry(level,k),paint,cap);
+      if(level===2)m.layers.set(1);
       m.name='华农 · 林木 '+level+'-'+k;
       m.frustumCulled=false;
       m.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -347,6 +359,61 @@ function createTrees(scene, planting, floor, lightDir, climate) {
     matrix.setPosition(x,z,-y);
     return {x,y,kind,matrix,c,r,a,d2:0};
   });
+  // A single static batch beyond the 3D trees. Both ranges use the same last
+  // update position so moving the camera cannot open a gap between the two.
+  const origin=new T.Vector2();
+  const crowns=new T.InstancedMesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{...climate,lightDir,origin:{value:origin},range:{value:treeRange}},
+    vertexShader:`
+      uniform vec2 origin;
+      uniform float range,haze;
+      uniform vec4 season;
+      varying float mist;
+      varying vec3 leaf;
+      varying vec2 offset;
+      ${seasonalColor}
+      void main(){
+        vec3 p=instanceMatrix[3].xyz;
+        if(distance(origin,p.xz)<range){gl_Position=vec4(2.,2.,2.,1.);return;}
+        float phase=dot(p.xz,vec2(.071,-.143));
+        leaf=canopyColor(instanceColor,phase);
+        float h=instanceMatrix[1].y;
+        // Rotate about the vertical axis so the base stays at the surveyed height.
+        float level=.475+.55*position.y;
+        vec4 center=modelViewMatrix*vec4(p+vec3(0.,level*h,0.),1.);
+        float d=length(center.xyz)*haze;
+        mist=.128*smoothstep(8.,87.,d)+.872*smoothstep(54.,241.,d);
+        offset=vec2(position.x,(level-.67)/.355);
+        float r=length(instanceMatrix[0].xyz);
+        center.x+=offset.x*r;
+        gl_Position=projectionMatrix*center;
+      }`,
+    fragmentShader:`
+      uniform vec3 tone,lightDir,horizon;
+      uniform vec4 season;
+      varying float mist;
+      varying vec3 leaf;
+      varying vec2 offset;
+      void main(){
+        if(offset.y<-.83&&abs(offset.x)<.057){
+          gl_FragColor=vec4(mix(vec3(.326,.249,.204)*tone,horizon,mist),1.);
+          return;
+        }
+        float d=dot(offset,offset);
+        if(d>1.)discard;
+        vec3 normal=vec3(offset,sqrt(max(0.,1.-d)));
+        float sun=dot(normal,mat3(viewMatrix)*lightDir);
+        float zone=smoothstep(-.44,.88,sun+.43*offset.y);
+        vec3 shade=leaf*vec3(.53,.68,.76)+vec3(.039,.079,.088);
+        vec3 crown=mix(shade,leaf+vec3(.235,.18,.04),zone);
+        crown=mix(crown,vec3(.835,.898,.991),season.w*smoothstep(-.27,.51,offset.y));
+        gl_FragColor=vec4(mix(crown*tone,horizon,mist),1.);
+      }`
+  }),treeList.length);
+  crowns.name='华农 · 远林';
+  crowns.layers.set(1);crowns.frustumCulled=false;
+  treeList.forEach((t,i)=>{crowns.setMatrixAt(i,t.matrix);crowns.setColorAt(i,t.c)});
+  scene.add(crowns);
   // Spread irregular, thumb-sized petals over the actual path and verge.
   const litterGeo=new T.BufferGeometry();
   const litterPosition=new T.BufferAttribute(new Float32Array(560*18),3);
@@ -389,29 +456,35 @@ function createTrees(scene, planting, floor, lightDir, climate) {
   return function updateTrees(x,y,time) {
     clock.value=time;
     const q=climate.season.value;
+    crowns.visible=climate.haze.value*(treeRange-15)<241;
     litter.visible=litterGeo.drawRange.count>0&&q.x+q.z+q.w===0;
     litter.material.color.setHex(q.y?0xff8b38:0xffffff).multiplyScalar(1-.86*climate.weather.value.x);
     if((x-lastX)**2+(y-lastY)**2<12.25)return;
     lastX=x;lastY=y;
+    origin.set(x,-y);
     nearby.length=0;
+    for(const row of pools)for(const m of row)m.count=0;
+    function append(t,level){
+      const m=pools[level][t.kind===5?1:0];
+      if(m.count>=m.instanceMatrix.count)return;
+      m.setMatrixAt(m.count,t.matrix);
+      m.setColorAt(m.count++,t.c);
+    }
     for(const t of treeList){
-      if(Math.abs(t.x-x)>256)continue;
+      if(Math.abs(t.x-x)>treeRange)continue;
       t.d2=(t.x-x)**2+(t.y-y)**2;
-      if(t.d2<256*256)nearby.push(t);
+      if(t.d2<98*98)nearby.push(t);
+      else if(t.d2<treeRange*treeRange)append(t,2);
     }
     nearby.sort((a,b)=>a.d2-b.d2);
     groundPetals();
     if(q.x+q.z+q.w>0)litter.visible=false;
-    for(const row of pools)for(const m of row)m.count=0;
     let near=0,mid=0;
     for(const t of nearby){
       const level=t.d2<44*44 && near<limit[0] ? 0 : t.d2<98*98 && mid<limit[1] ? 1 : 2;
       if(level===0)near++;
       if(level===1)mid++;
-      const m=pools[level][t.kind===5 && level!==2 ? 1:0];
-      if(m.count>=limit[level])break;
-      m.setMatrixAt(m.count,t.matrix);
-      m.setColorAt(m.count++,t.c);
+      append(t,level);
     }
     for(const row of pools)for(const m of row){
       m.visible=m.count>0;
