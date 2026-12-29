@@ -170,7 +170,10 @@ function createTrees(scene, planting, floor, lightDir, climate) {
           c+=coverage*(mix(vec3(.36,.283,.174),vec3(.301,.424,.325),brush.w)*light+flower.b*.17);
           c=mix(c,vec3(.539,.703,.42)+light*.28,flower.g*coverage*.47);
         }
-        gl_FragColor=vec4(mix(c*tone,horizon,.124*smoothstep(8.,87.,vFogDepth*haze)),1.);
+        gl_FragColor=vec4(c*tone,1.);
+        #ifdef USE_FOG
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,horizon,.124*smoothstep(8.,87.,vFogDepth*haze));
+        #endif
         #include <fog_fragment>
       }`
   });

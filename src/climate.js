@@ -4,6 +4,7 @@ function createCampusClimate(scene,d,clock,sun,light,hemi){
  const weather={value:new T.Vector4()},season={value:new T.Vector4()};
  const tone={value:new T.Vector3()},horizon={value:new T.Vector3()},haze={value:1};
  const uniforms={weather,season,tone,horizon,haze};
+ const weatherFog=scene.fog;
  const {glow:lamps,lightMap}=campusLamps(scene,d,uniforms);
  const particles=campusPrecipitation(scene,clock,uniforms);
  function smooth(lo,hi,x){const p=clamp((x-lo)/(hi-lo),0,1);return p*p*(3-2*p)}
@@ -30,9 +31,13 @@ function createCampusClimate(scene,d,clock,sun,light,hemi){
       .lerp(new T.Vector3(.64-.13*rain+.18*snow,.73-.13*rain+.15*snow,.815-.1*rain+.116*snow),cloud)
       .lerp(new T.Vector3(1,dusk?.597:.714,dusk?.468:.697),glow)
       .lerp(new T.Vector3(.112,.179,.329).multiplyScalar(1-.17*rain+.55*snow),night);
-  haze.value=1+.23*cloud+.21*rain+.39*snow;
-  scene.fog.color.setRGB(...horizon.value.toArray()).convertSRGBToLinear();
-  scene.fog.near=36/haze.value;scene.fog.far=232/haze.value;
+  // Custom landscape shaders and Three.js materials use separate fog paths.
+  haze.value=sky==='sunny'?0:1+.23*cloud+.21*rain+.39*snow;
+  scene.fog=haze.value?weatherFog:null;
+  if(scene.fog){
+   scene.fog.color.setRGB(...horizon.value.toArray()).convertSRGBToLinear();
+   scene.fog.near=36/haze.value;scene.fog.far=232/haze.value;
+  }
   light.color.setHex(0xffebc6).lerp(new T.Color(0xff944a),glow).lerp(new T.Color(0x95b6fe),night);
   light.intensity=2.25*(1-.71*cloud)*(1-.51*night);
   hemi.color.setHex(0xeffaff).lerp(new T.Color(0xffcfca),glow).lerp(new T.Color(0xa6c6fe),night);

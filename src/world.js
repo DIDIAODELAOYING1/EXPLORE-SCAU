@@ -40,8 +40,11 @@ function createWorld(scene,renderer,d,clouds,illumination){
  // Geometry-only tools do not construct a renderer or load the climate module.
  const climate=renderer?createCampusClimate(scene,d,clock,sun,light,hemi):{uniforms:{}};
  const climateUniforms=climate.uniforms;
+ const distant=renderer?clearBackdrop(d,climateUniforms,lightDir):null;
+ if(distant)scene.add(distant);
  function setClimate(weather,season,hour){
    climate.setClimate(weather,season,hour);
+   distant.visible=weather==='sunny';
    sx=Infinity; // invalidate directional shadows even while standing still
  }
  const mk=new T.Matrix4(),rshadow=new T.WebGLRenderTarget(256,256,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
@@ -543,4 +546,81 @@ function createWorld(scene,renderer,d,clouds,illumination){
  return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate};
 }
 
+
+// Opaque low-detail backdrop for clear weather. Reuse large faces of the real
+// campus, without expanding the active collision grid or the shadow pass.
+function clearBackdrop(d,climate,lightDir){
+ const positions=[],paint=[];
+ const mark=(x,z,y,r,g,b,k)=>{positions.push(x,z,-y);paint.push(r,g,b,k)};
+ // The far ground continues under the streamed 80 m tiles, even outside the walls.
+ const ground=(x,y)=>mark(x*16-2176,d.terrain[y][x]*.01-1.2,y*16-1344,104,159,84,1);
+ for(let y=0;y<d.terrain.length-2;y+=2)for(let x=0;x<d.terrain[y].length-2;x+=2){
+  ground(x,y);ground(x+2,y);ground(x,y+2);
+  ground(x+2,y+2);ground(x,y+2);ground(x+2,y)
+ }
+ for(const {q,c,x,y} of d.tiles)for(let j=3,i=0;j<c.length;j+=4,i+=9){
+  const m=c[j];
+  if(m===1||m===3||m===11||m>=14)continue;
+  const u=q[i+3]-q[i],v=q[i+4]-q[i+1],w=.4*(q[i+5]-q[i+2]);
+  const a=q[i+6]-q[i],b=q[i+7]-q[i+1],h=.4*(q[i+8]-q[i+2]);
+  const nx=v*h-w*b,ny=w*a-u*h,nz=u*b-v*a;
+  const road=m===2||m===8,water=m===4;
+  const minArea=road||water?10:m===7?34:m===0?48:26;
+  if(nx*nx+ny*ny+nz*nz<(minArea*80000)**2)continue;
+  for(let k=i;k<i+9;k+=3){
+   mark(x+q[k]*.005,25+q[k+2]*.002,y+q[k+1]*.005,
+    road?75:water?55:c[j-3],road?87:water?155:c[j-2],road?110:water?188:c[j-1],0)
+  }
+ }
+ // One camera-facing crown per distant tree.
+ for(const [x,y,z,h,r] of d.planting){
+  const tint=Math.round(26*Math.abs(Math.sin(x+y)));
+  for(let k=2;k<=4;k++)mark(x,z+h*.66,y,71+tint,134+tint,76, k)
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('dye',new T.Uint8BufferAttribute(paint,4,true));
+ const mesh=new T.Mesh(geo,new T.ShaderMaterial({
+  side:T.DoubleSide,uniforms:{...climate,lightDir},
+  vertexShader:String.raw`
+   attribute vec4 dye;
+   varying vec3 col;
+   varying vec3 point;
+   varying float kind;
+   uniform vec4 season;
+   void main(){
+    point=position;
+    kind=floor(dye.w*255.+.5);
+    col=dye.rgb;
+    if(kind>.5){
+     col=mix(col,vec3(.83,.43,.19)+.28*(col.g-.46),season.y);
+     col=mix(col,vec3(.55,.58,.47),season.z*.65);
+     col.r*=1.-.28*season.x;
+    }
+    vec4 v=modelViewMatrix*vec4(position,1.);
+    if(kind>1.5){
+     if(distance(cameraPosition.xz,position.xz)<256.){gl_Position=vec4(2.,2.,2.,1.);return;}
+     v.xy+=kind<2.5?vec2(-6.,-2.6):kind<3.5?vec2(6.,-2.6):vec2(0.,5.1);
+    }
+    gl_Position=projectionMatrix*v;
+    gl_Position.z+=.000027*gl_Position.w;
+   }`,
+  fragmentShader:String.raw`
+   varying vec3 col,point;
+   varying float kind;
+   uniform vec3 tone,lightDir;
+   void main(){
+    if(distance(point.xz,cameraPosition.xz)<214.)discard;
+    vec3 c=col;
+    if(kind<.5){
+     vec3 n=normalize(cross(dFdx(point),dFdy(point)));
+     c*=.72+.31*max(0.,dot(n,lightDir));
+     if(abs(n.y)<.55)c=mix(c,vec3(.20,.32,.46),.38*step(.45,fract(point.y*.315)));
+    }
+    gl_FragColor=vec4(c*tone,1.);
+   }`
+ }));
+ mesh.layers.set(1);mesh.renderOrder=2;
+ return mesh
+}
 

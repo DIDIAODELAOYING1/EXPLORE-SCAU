@@ -2,7 +2,7 @@ const GEARS=[30,70,120], TOP_KMH=GEARS[2], TOP_MPS=TOP_KMH/3.6;
 async function play(){
  const [d,models,clouds,illumination]=await Promise.all([openCampus(),inflateAsset('models'),new T.TextureLoader().loadAsync(skyImage),new T.TextureLoader().loadAsync(staticImage)]);
  const canvas=$('view'),r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
- const sc=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.215,350);
+ const sc=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.215,1480);
  cam.layers.enable(1);
  const world=createWorld(sc,r,d,clouds,illumination),player=createRider(models);sc.add(player.root);world.shadeRider(player.root);
  let tune=0,auto=mobile?1.42:1.5,camMode=0,dialog='',head=0,preview=1,lookAt=0,track=null,hoist=false,holdTime=-1,stuntTime=0;
