@@ -5,7 +5,8 @@ function createTrees(scene, planting, floor, lightDir, climate) {
   let seed=52025;
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const clock={value:0};
-  const treeRange=460;
+  const detailBands=[[60,140,460],[80,180,620],[100,240,800]];
+  let [nearRange,sprayRange,treeRange]=detailBands[1];
   const seasonalColor=`
     vec3 canopyColor(vec3 base,float phase){
       float hue=.5+.5*sin(phase*2.71);
@@ -14,56 +15,109 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       if(season.z>.5)return mix(vec3(.228,.38,.357),vec3(.452,.527,.437),hue);
       return base;
     }`;
-  function leafAtlas() {
+  // Pack sun/shade, local tint and reflected light separately so all seasons
+  // and both sides of the canopy can share the same cutout atlas.
+  function leafAtlas(){
     if(typeof document==='undefined')return new T.Texture();
-    const el = document.createElement('canvas');
-    el.width = el.height = 512;
-    const ctx = el.getContext('2d');
-    // The channels store light intensity, local leaf tint, and highlights.
-    for(let n=0;n<4;n++) {
-      ctx.setTransform(.5,0,0,.5,128+256*(n%2),128+256*(n>>1));
-      const fl=n>1, skew=rand()*6;
-      function ellipse(x,y,r,h,angle,l,tint=0,spec=0) {
-        ctx.fillStyle='rgb('+Math.floor(l)+','+tint+','+spec+')';
-        ctx.beginPath(); ctx.ellipse(x,y,r,h,angle,0,TAU); ctx.fill();
+    const el=document.createElement('canvas');
+    el.width=el.height=1024;
+    const g=el.getContext('2d');
+    const ink=(value,tint=0,glint=0)=>'rgb('+Math.round(value)+','+tint+','+glint+')';
+    function blade(x,y,angle,r,lum,tint){
+      const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r;
+      const w=.34+.16*rand(),u=-dy*w,v=dx*w;
+      g.beginPath();g.moveTo(x-dx,y-dy);
+      g.quadraticCurveTo(x+u*2.1,y+v*2.1,x+dx,y+dy);
+      g.quadraticCurveTo(x-u*1.75,y-v*1.75,x-dx,y-dy);
+      g.fillStyle=ink(lum-32,tint);g.fill();
+      g.beginPath();g.moveTo(x-dx,y-dy);
+      g.quadraticCurveTo(x+u*2.1,y+v*2.1,x+dx,y+dy);
+      g.quadraticCurveTo(x+u*.31,y+v*.31,x-dx,y-dy);
+      g.fillStyle=ink(lum+24,tint,lum>193?72:0);g.fill()
+    }
+    function flower(x,y,r,l){
+      const start=rand()*TAU;
+      for(let j=0;j<5;j++){
+        const a=start+j*TAU/5;
+        g.fillStyle=ink(l+rand()*38-10,0,j===3?58:0);
+        g.beginPath();g.ellipse(x+.51*r*Math.cos(a),y+.51*r*Math.sin(a),.64*r,.42*r,a,0,TAU);g.fill()
       }
-      const sprays=[];
-      for(let i=0;i<76;i++) {
-        let a=rand()*TAU;
-        const d=Math.sqrt(rand())*(157+25*Math.cos(5*a+skew)+17*Math.sin(9*a+skew));
-        const x=d*Math.cos(a),y=d*Math.sin(a);
-        sprays.push([x,y,d,a]);
+      g.fillStyle=ink(l-86,0,15);g.beginPath();g.arc(x,y,.21*r,0,TAU);g.fill()
+    }
+    for(let n=0;n<4;n++){
+      g.setTransform(1,0,0,1,256+512*(n%2),256+512*(n>>1));
+      const blooming=n>1,phase=rand()*TAU;
+      const clusters=[];
+      for(let i=0;i<79;i++){
+        const a=rand()*TAU;
+        const dist=Math.sqrt(rand())*(151+22*Math.cos(5*a+phase)+14*Math.sin(9*a+phase));
+        clusters.push([dist*Math.cos(a),dist*Math.sin(a),dist,a])
       }
-      sprays.sort((a,b)=>b[1]-a[1]);
-      for(let [x,y,d,a] of sprays){
-        const rad=(34+27*rand())*(1-.31*d/200);
-        const light=137-.315*y-.12*x+(rand()-.5)*111;
-        const leaf=fl&&rand()<.024;
-        if(d<148)ellipse(x,y,rad*.93,rad*.65,a,light*.73);
-        for(let j=0;j<14;j++) {
-          const ang=rand()*TAU, dist=rad*Math.sqrt(rand());
-          const px=x+Math.cos(ang)*dist,py=y+Math.sin(ang)*dist*.83;
-          const l=42*Math.round((light+rand()*61-32-(py-y)*.89)/42);
-          const r=(8+10*rand())*(1-.29*d/200);
-          if(!fl||leaf){
-            ellipse(px,py,r*1.35,r*.47,ang+.26,l,leaf?203:0);
-          }else{
-            for(let f=0;f<5;f++) {
-              const u=f*1.257+ang;
-              ellipse(px+Math.cos(u)*r*.57,py+Math.sin(u)*r*.49,r*.64,r*.426,u,l+17*rand(),0,f===3?58:0);
-            }
-            ellipse(px,py,r*.26,r*.27,ang,l-70,0,10);
+      clusters.sort((a,b)=>b[1]-a[1]);
+      for(const [x,y,d,a] of clusters){
+        const r=(30+22*rand())*(1-.17*d/200);
+        const lit=130-.34*y-.1*x+(rand()-.5)*106;
+        if(d<143){
+          g.beginPath();g.ellipse(x,y,r*.99,r*.76,a,0,TAU);
+          g.fillStyle=ink(lit*.55);g.fill()
+        }
+        if(blooming&&rand()>.1){
+          for(let k=0;k<13;k++){
+            const phi=rand()*TAU,b=rand()**.5*r;
+            flower(x+b*Math.cos(phi),y+.87*b*Math.sin(phi),7+9*rand(),lit+32-62*rand())
+          }
+          continue
+        }
+        // Pairs of pointed leaves run out from each short stem.
+        const axis=a+rand()*.7-.35,dx=Math.cos(axis),dy=Math.sin(axis);
+        g.strokeStyle=ink(59);g.lineWidth=2;g.beginPath();
+        g.moveTo(x-r*dx,y-r*dy);g.lineTo(x+r*dx,y+r*dy);g.stroke();
+        for(let k=0;k<6;k++){
+          const s=r*(k*.29-.8);
+          for(const side of [-1,1]){
+            const phi=axis+side*(.54+rand()*.84),len=(14+9*rand())*(1-.054*k);
+            const u=x+s*dx+.68*len*Math.cos(phi),v=y+s*dy+.68*len*Math.sin(phi);
+            blade(u,v,phi,len,lit+rand()*91-32-(v-y)*1.23,blooming?215:0)
           }
         }
       }
     }
-    const tex=new T.CanvasTexture(el);
-    tex.premultiplyAlpha=true;
-    return tex;
+    const atlas=new T.CanvasTexture(el);
+    atlas.premultiplyAlpha=true;
+    return atlas
+  }
+  const atlas={value:leafAtlas()};
+  // Bake overlapping sprays into a seamless field once. The two channels
+  // provide green leaf and blossom relief without sampling cutout edges.
+  function fillTexture(){
+    if(typeof document==='undefined')return new T.Texture();
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=512;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const dest=ctx.createImageData(512,512);
+    for(let row=0;row<2;row++){
+      ctx.fillStyle='#523025';ctx.fillRect(0,0,512,512);
+      for(let i=0;i<16;i++){
+        const x=128*(i%4)+rand()*72,y=128*Math.floor(i/4)+rand()*64;
+        const col=Math.floor(rand()*2),angle=(rand()-.5)*1.38;
+        for(let dx=-512;dx<=512;dx+=512)for(let dy=-512;dy<=512;dy+=512){
+          ctx.save();ctx.translate(x+dx,y+dy);ctx.rotate(angle);
+          ctx.drawImage(atlas.value.image,col*512,row*512,512,512,-180,-180,360,360);
+          ctx.restore()
+        }
+      }
+      const s=ctx.getImageData(0,0,512,512).data;
+      for(let i=0;i<s.length;i+=4){
+        dest.data[i+row]=s[i];dest.data[i+3]=255
+      }
+    }
+    ctx.putImageData(dest,0,0);
+    const t=new T.CanvasTexture(canvas);
+    t.wrapS=t.wrapT=T.RepeatWrapping;return t
   }
   const paint=new T.ShaderMaterial({
     side:T.DoubleSide,
-    uniforms:{...climate,lightDir,treeTime:clock,atlas:{value:leafAtlas()}},
+    uniforms:{...climate,lightDir,treeTime:clock,atlas,relief:{value:fillTexture()}},
     vertexShader:`
       #include <common>
       varying float mist;
@@ -75,17 +129,18 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       attribute vec3 rounded;
       varying vec3 albedo;
       varying vec4 brush;
+      varying vec3 field;
       ${seasonalColor}
       void main(){
         vec3 p=position;
-        brush=vec4(0.);
+        brush=vec4(0.);field=vec3(0.);
         mat3 axes=mat3(instanceMatrix);
         vec3 invScale=vec3(1./dot(axes[0],axes[0]),1./dot(axes[1],axes[1]),1./dot(axes[2],axes[2]));
         vec3 n=normalize(axes*(invScale*mix(normal,rounded,style.x<0. ? .59 : .91)));
         vec3 light=lightDir;
         float phase=dot(instanceMatrix[3].xz,vec2(.071,-.143));
         vec3 base=canopyColor(instanceColor,phase);
-        bool bloom=base.r>base.g;
+        bool bloom=base.r>base.g&&season.y<.5;
         float sun=dot(n,light);
         float direct=mix(smoothstep(-.24,1.,sun),.35+.28*n.y,weather.z*.7);
         if(style.x<0.){
@@ -102,21 +157,26 @@ function createTrees(scene, planting, floor, lightDir, climate) {
           float lightness=mix(brightness,zones,.68);
           float spec=smoothstep(.813,.936,brightness);
           bool fringe=style.x>1.05;
-          brush.w=bloom&&season.y<.5?1.:0.;
+          brush.w=bloom?1.:0.;
           if(fringe){
             brush.xy=(uv*.48+.49)*.5+vec2(.5*mod(floor(style.x*200.+phase),2.),brush.w>.5?0.:.5);
             brush.z=2.;
           }else if(style.x>.98){
-            brush.xy=vec2(p.x*.94+p.z*.41,p.y*1.91-p.z*.52)*2.16;
+            // Keep leaf groups legible when a crown covers only a few pixels.
+            float lod=smoothstep(32.,195.,length(instanceMatrix[3].xyz-cameraPosition));
+            vec3 size=vec3(length(axes[0]),length(axes[1]),length(axes[2]));
+            field=p*size*mix(.245,.135,lod)+vec3(phase);
             brush.z=1.;
           }
-          vec3 cool=base*vec3(.438,.607,.738)+vec3(.018,.087,.09);
-          vec3 warm=base*vec3(1.024,1.05,.88)+vec3(.274,.184,.035);
-          if(bloom&&season.y<.5){
+          vec3 cool=base*vec3(.347,.515,.643)+vec3(.021,.072,.087);
+          vec3 warm=base*vec3(1.024,1.05,.88)+vec3(.291,.197,.045);
+          if(bloom){
             cool=base*vec3(.801,.598,.782)+vec3(.058,.065,.105);
             warm=mix(base,vec3(1.,.971,.854),.68)+vec3(.061,.039,.016);
           }
           albedo=mix(cool,warm,lightness)+spec*vec3(.078,.055,.039);
+          float rim=max(0.,dot(light,normalize(instanceMatrix[3].xyz-cameraPosition)));
+          albedo+=vec3(.13,.119,.028)*rim*rim*edge*(1.-weather.z)*(.28+.72*direct);
           albedo=mix(albedo,vec3(.835,.898,.991)*(.815+.277*lightness),season.w*smoothstep(-.27,.51,n.y));
           // Warm reflected ground light on the undersides of leaf clusters.
           albedo+=max(-n.y,0.)*vec3(.029,.025,.009)*(.5+.5*edge);
@@ -124,7 +184,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
           p.y+=smoothstep(.36,.7,p.y)*(.029*sin(phase+3.*p.x)*cos(phase+2.5*p.z));
           p.xz*=1.+.052*sin(phase+3.6*p.x+2.4*p.y)*sin(phase-2.1*p.z);
         }else{
-          if(!bloom||season.w>.5){gl_Position=vec4(0.,0.,-3.,1.);return;}
+          if((!bloom&&season.y<.5)||season.w>.5){gl_Position=vec4(0.,0.,-3.,1.);return;}
           float k=phase+style.x;
           float f=fract(k+(.121+.023*sin(k))*treeTime);
           float a=f*14.+k;
@@ -136,17 +196,21 @@ function createTrees(scene, planting, floor, lightDir, climate) {
         }
         vec4 w=instanceMatrix*vec4(p,1.);
         float breeze=smoothstep(.26,1.,p.y);
-        w.x+=breeze*(.084*sin(phase+treeTime*.98)+.024*sin(w.z*1.06+treeTime*1.8));
+        float gust=1.+weather.w*.85+.26*sin(phase+treeTime*.67);
+        w.x+=breeze*gust*(.101*sin(phase+treeTime*.98)+.037*sin(w.z*1.06+treeTime*1.8));
         w.z+=breeze*.049*cos(phase+.82*treeTime);
         vec4 mvPosition=modelViewMatrix*w;
         if(brush.z>1.5){
           float scale=(style.x-1.065)*length(axes[0]);
           // An ellipse of fine leaves around each solid lobe. Only the fringe
           // rotates towards the eye, so the boughs never pivot with the camera.
-          float twist=.76*sin(phase+style.x*123.+p.y*5.)+.046*sin(treeTime*1.7+w.x+w.z);
+          float twist=.76*sin(phase+style.x*123.+p.y*5.)+.098*gust*sin(treeTime*2.2+w.x+w.z);
+          float flutter=sin(treeTime*3.35+dot(w.xyz,vec3(1.34,1.65,-.84)));
+          mvPosition.xy+=scale*gust*vec2(.046*flutter,.039*cos(phase+treeTime*2.56+w.y));
+          albedo+=.026*flutter*(1.-weather.z);
           float c=cos(twist),s=sin(twist);
           mvPosition.xy+=mat2(c,s,-s,c)*vec2(uv.x,.86*uv.y)*scale;
-          mvPosition.z+=scale*.173;
+          mvPosition.z+=scale*.247;
         }
         gl_Position=projectionMatrix*mvPosition;
         float d=length(mvPosition.xyz)*haze;
@@ -156,26 +220,32 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       varying float mist;
       varying vec3 albedo;
       varying vec4 brush;
-      uniform sampler2D atlas;
+      varying vec3 field;
+      uniform sampler2D atlas,relief;
       uniform vec3 tone,horizon;
       void main(){
         vec3 c=albedo;
         if(brush.z>.5){
-          bool sprig=brush.z>1.5;
-          vec2 tc=sprig?brush.xy:fract(brush.xy)*.5+vec2(.5,brush.w>.5?0.:.5);
-          vec4 mark=texture2D(atlas,tc);
-          if(sprig&&mark.a<.46)discard;
-          // A second, offset stroke fills the clear spaces in a close-up
-          // without doubling the texture work on distant trees.
-          if(!sprig&&gl_FragCoord.w>.034){
-            vec2 second=fract(brush.xy*1.32+vec2(.39,.58))*.5+vec2(0.,brush.w>.5?0.:.5);
-            mark+=texture2D(atlas,second)*(1.-mark.a)*smoothstep(.034,.061,gl_FragCoord.w);
+          float value;
+          if(brush.z>1.5){
+            vec4 mark=texture2D(atlas,brush.xy);
+            if(mark.a<.32+.12*smoothstep(.014,.057,gl_FragCoord.w))discard;
+            vec3 flower=mark.rgb/max(.13,mark.a);
+            value=flower.r;
+            c=mix(c,vec3(.539,.703,.42),flower.g*.43);
+            c+=flower.b*.21;
+          }else{
+            // Project in object space on all three axes. A branch viewed
+            // from below keeps the same scale and grain as a side view.
+            vec3 w=abs(normalize(cross(dFdx(field),dFdy(field))));
+            w=w*w;w=w*w;w/=max(dot(w,vec3(1.)),.0001);
+            vec2 grain=texture2D(relief,field.zy).rg*w.x+
+                       texture2D(relief,field.xz).rg*w.y+
+                       texture2D(relief,field.xy).rg*w.z;
+            value=mix(grain.r,grain.g,brush.w);
           }
-          float coverage=sprig?1.:smoothstep(.18,.82,mark.a)*.72;
-          vec3 flower=mark.rgb/max(.13,mark.a);
-          float light=mix(flower.r-.48,(step(.41,flower.r)+step(.68,flower.r)+step(.83,flower.r)-1.16)*.20,.48);
-          c+=coverage*(mix(vec3(.36,.283,.174),vec3(.301,.424,.325),brush.w)*light+flower.b*.17);
-          c=mix(c,vec3(.539,.703,.42)+light*.28,flower.g*coverage*.47);
+          float light=mix(value-.508,(step(.36,value)+step(.609,value)+step(.819,value)-1.33)*.198,.35);
+          c+=mix(vec3(.484,.394,.254),vec3(.334,.465,.36),brush.w)*light;
         }
         gl_FragColor=vec4(mix(c*tone,horizon,mist),1.);
       }`
@@ -189,14 +259,13 @@ function createTrees(scene, planting, floor, lightDir, climate) {
     // Mixing this normal with the face normal retains the facets at a soft edge.
     function face(a,b,c,kind,light,bias=0){
       for(const v of [a,b,c]){
-        // Reuse all ring vertices in the small tree meshes (20 instead of 90).
-        if(distant){
-          if(shared.has(v)){indices.push(shared.get(v));continue}
-          indices.push(shared.size);shared.set(v,shared.size);
-        }
+        // Share ring vertices at all distances, including the detailed branches.
+        if(shared.has(v)){indices.push(shared.get(v));continue}
+        const index=pts.length/3;
+        indices.push(index);shared.set(v,index);
         pts.push(v[0],v[1],v[2]);
         normals.push(v[3]||0,v[4]||0,v[5]||0);
-        styles.push(distant&&kind===1 ? .94 : kind,light,bias);uvs.push(0,0);
+        styles.push(kind,light,bias);uvs.push(0,0);
       }
     }
     function twig(path,count){
@@ -253,16 +322,17 @@ function createTrees(scene, planting, floor, lightDir, climate) {
         }
         last=ring;
       }
-      if(distant)return;
-      const sprays=near?(detail===0?9:4):3;
+      const sprays=distant?10:near?(detail===0?11:5):5;
       const phase=rand()*TAU;
       for(let i=0;i<sprays;i++){
         const ang=phase+i*2.39996,ny=.81-1.65*(i+.45)/sprays;
         const rr=Math.sqrt(1-ny*ny),nx=rr*Math.cos(ang),nz=rr*Math.sin(ang);
-        const point=tip(nx*.91+ny*lean,ny*.96,nz*.91,nx,ny,nz);
-        const width=Math.min(.426,r*(near ? .486+.23*rand() : .624+.139*rand()));
+        const point=tip(nx*.955+ny*lean,ny*.96,nz*.955,nx,ny,nz);
+        const width=Math.min(.426,r*(near ? .58+.24*rand() : .74+.18*rand()));
         const hue=light+.031+(rand()-.5)*.084;
-        for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
+        const start=pts.length/3;
+        indices.push(start,start+1,start+2,start,start+2,start+3);
+        for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
           pts.push(point[0],point[1],point[2]);
           normals.push(point[3],point[4],point[5]);
           styles.push(1.065+width,hue,0);uvs.push(u,v);
@@ -274,7 +344,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
     else if(!distant)twig([foot,joint,[0,.66,0,.02]],4);
     else twig([[0,-.072,0,.069],[0,.604,0,.026]],3);
     if(distant){
-      tuft([0,.665,0],1.04,.359,0,.018,10,3);
+      tuft([0,.665,0],.94,.327,0,.018,10,3);
     }else if(spire){
       for(let i=0;i<5;i++){
         const a=2.39*i,y=.40+.122*i,r=.91-.103*i;
@@ -323,7 +393,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       if(near)for(let i=0;i<5;i++){
         const p=at([0,.514,0],2.4*i,.677+.147*Math.sin(i),0);
         for(const [u,v] of [[1,0],[0,1],[-1,0],[1,0],[-1,0],[0,-1]]){
-          pts.push(...p);normals.push(0,1,0);styles.push(2+i*.754,u,v);uvs.push(0,0);
+          pts.push(...p);normals.push(0,1,0);styles.push(2+i*.754,u,v);indices.push(pts.length/3-1);uvs.push(0,0);
         }
       }
     }
@@ -332,14 +402,16 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
     }
     geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
-    if(distant)geo.setIndex(indices);
+    geo.setIndex(indices);
     geo.computeVertexNormals();return geo;
   }
-  const limit=[36,132,3000], pools=[];
+  // Conservative maxima measured over the whole playable area, not just spawns.
+  const limit=[288,1280,5500], pools=[];
+  const spires=planting.filter(t=>t[5]===5).length;
   for(let level=0; level<3; level++) {
     const row=[];
     for(let k=0;k<2;k++){
-      const cap=level===2&&k===1?planting.filter(t=>t[5]===5).length:limit[level];
+      const cap=k?Math.min(spires,limit[level]):limit[level];
       const m = new T.InstancedMesh(treeGeometry(level,k),paint,cap);
       if(level===2)m.layers.set(1);
       m.name='华农 · 林木 '+level+'-'+k;
@@ -363,7 +435,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
   // update position so moving the camera cannot open a gap between the two.
   const origin=new T.Vector2();
   const crowns=new T.InstancedMesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{...climate,lightDir,origin:{value:origin},range:{value:treeRange}},
+    uniforms:{...climate,atlas,lightDir,origin:{value:origin},range:{value:treeRange}},
     vertexShader:`
       uniform vec2 origin;
       uniform float range,haze;
@@ -390,6 +462,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
       }`,
     fragmentShader:`
       uniform vec3 tone,lightDir,horizon;
+      uniform sampler2D atlas;
       uniform vec4 season;
       varying float mist;
       varying vec3 leaf;
@@ -401,11 +474,16 @@ function createTrees(scene, planting, floor, lightDir, climate) {
         }
         float d=dot(offset,offset);
         if(d>1.)discard;
+        bool flowers=leaf.r>leaf.g&&season.y<.5;
+        vec2 uv=offset*.195+vec2(.25,flowers?.25:.75);
+        vec4 patchColor=texture2D(atlas,uv);
+        if(d>.59&&patchColor.a<.26+.38*(d-.59))discard;
         vec3 normal=vec3(offset,sqrt(max(0.,1.-d)));
         float sun=dot(normal,mat3(viewMatrix)*lightDir);
         float zone=smoothstep(-.44,.88,sun+.43*offset.y);
         vec3 shade=leaf*vec3(.53,.68,.76)+vec3(.039,.079,.088);
         vec3 crown=mix(shade,leaf+vec3(.235,.18,.04),zone);
+        crown+=.29*(patchColor.r-.49*patchColor.a);
         crown=mix(crown,vec3(.835,.898,.991),season.w*smoothstep(-.27,.51,offset.y));
         gl_FragColor=vec4(mix(crown*tone,horizon,mist),1.);
       }`
@@ -453,7 +531,7 @@ function createTrees(scene, planting, floor, lightDir, climate) {
   }
   const nearby=[];
   let lastX=Infinity,lastY=Infinity;
-  return function updateTrees(x,y,time) {
+  function updateTrees(x,y,time) {
     clock.value=time;
     const q=climate.season.value;
     crowns.visible=climate.haze.value*(treeRange-15)<241;
@@ -473,25 +551,24 @@ function createTrees(scene, planting, floor, lightDir, climate) {
     for(const t of treeList){
       if(Math.abs(t.x-x)>treeRange)continue;
       t.d2=(t.x-x)**2+(t.y-y)**2;
-      if(t.d2<98*98)nearby.push(t);
+      if(t.d2<sprayRange*sprayRange)nearby.push(t);
       else if(t.d2<treeRange*treeRange)append(t,2);
     }
     nearby.sort((a,b)=>a.d2-b.d2);
     groundPetals();
     if(q.x+q.z+q.w>0)litter.visible=false;
-    let near=0,mid=0;
-    for(const t of nearby){
-      const level=t.d2<44*44 && near<limit[0] ? 0 : t.d2<98*98 && mid<limit[1] ? 1 : 2;
-      if(level===0)near++;
-      if(level===1)mid++;
-      append(t,level);
-    }
+    for(const t of nearby)append(t,t.d2<nearRange*nearRange?0:1);
     for(const row of pools)for(const m of row){
       m.visible=m.count>0;
       m.instanceMatrix.needsUpdate=true;
       m.instanceColor.needsUpdate=true;
     }
   };
+  updateTrees.setRange=choice=>{
+    [nearRange,sprayRange,treeRange]=detailBands[choice];
+    crowns.material.uniforms.range.value=treeRange;
+    lastX=Infinity;
+    return detailBands[choice]
+  };
+  return updateTrees
 }
-
-

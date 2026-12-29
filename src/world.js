@@ -528,7 +528,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
     scene.overrideMaterial=null;sky.visible=true;climate.hideEffects(false);
    }
  }
- return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,setRange:batches?.setRange};
+ return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,setRange(choice){batches?.setRange(choice);return treeStep.setRange(choice)}};
 }
 
 

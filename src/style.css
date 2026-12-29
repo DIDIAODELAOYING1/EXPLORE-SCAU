@@ -77,4 +77,6 @@
 #sight strong{margin-right:auto;font-size:14px;white-space:nowrap}
 #sight button{background:#f9fdfd;border-radius:10px;padding:0 10px;min-width:44px;min-height:37px;flex:0 1 19%;font-size:13px}
 #sight [aria-pressed=true]{background:#14796d;color:white}
-#sightInfo{display:block;color:#40636a;line-height:1.5;font-size:12px;margin-top:6px}
+#leafInfo,#sightInfo{display:block;color:#40636a;line-height:1.5;font-size:12px;margin-top:6px}
+
+#leafInfo{margin-top:1px;color:#176454}

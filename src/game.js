@@ -157,9 +157,10 @@ async function play(){
  $('back').onclick=()=>{show('');jump(gate);camMode=0};
  const rangeOptions=[...$('sight').querySelectorAll('button')];
  function setSight(choice,save=false){
-  world.setRange(choice);
+  const [leaf,cluster,crown]=world.setRange(choice);
   rangeOptions.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===choice)));
   $('sightInfo').textContent=['建筑立面约 640 m · 精细构件约 352 m','建筑立面约 960 m · 精细构件约 480 m','建筑立面约 1,280 m · 精细构件约 640 m'][choice];
+  $('leafInfo').textContent='精细枝叶 '+leaf+' m · 叶簇 '+cluster+' m · 立体树冠 '+crown+' m';
   if(save)try{localStorage.setItem('explore-scau.range.v1',String(choice))}catch{}
  }
  let selectedSight=1;
