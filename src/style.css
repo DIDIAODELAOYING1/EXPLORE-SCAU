@@ -80,3 +80,12 @@
 #leafInfo,#sightInfo{display:block;color:#40636a;line-height:1.5;font-size:12px;margin-top:6px}
 
 #leafInfo{margin-top:1px;color:#176454}
+#wheelieWarning{position:absolute;left:50%;transform:translateX(-50%);top:var(--top);display:flex;align-items:center;gap:.5em;padding:.48em .95em;color:#ffdf83;background:#222639f2;border:1px solid #ffc84e;border-radius:2em;box-shadow:0 2px 8px #111a2d50;font-size:clamp(13px,1em,18px);line-height:1.35;white-space:nowrap;pointer-events:none}
+#wheelieWarning svg{width:1.25em;height:1.25em}
+@media(min-width:620px) and (orientation:landscape){
+ #wheelieWarning{left:min(50%,calc(100% - var(--right) - 380 * var(--u) - 7.5em))}
+ #wheelieWarning:not([hidden])~#toast{top:calc(var(--top) + max(40px,3.4em))}
+ #wheelieWarning:not([hidden])~#target{top:calc(var(--top) + max(40px,3.4em))}
+ #wheelieWarning:not([hidden])~#target:not([hidden])~#toast{top:calc(var(--top) + max(80px,6.8em))}
+}
+@media(max-width:619px),(orientation:portrait){#wheelieWarning{top:auto;bottom:calc(var(--bottom) + 215 * var(--u))}}

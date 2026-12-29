@@ -18,6 +18,7 @@ async function play(){
    const busy=locked(),ready=!s.mode||eligible()||hoist;
    if(busy!==lastLock){
     lastLock=busy;$('gears').classList.toggle('locked',busy);
+    $('wheelieWarning').hidden=!busy;
     for(const el of gears)el.setAttribute('aria-disabled',String(busy))
    }
    if(ready!==lastReady){
