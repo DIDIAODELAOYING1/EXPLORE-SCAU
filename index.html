@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#52b4de">
+<title>探索华农</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="src/style.css?v=3d59ed34371d">
+<meta name="description" content="在华南农业大学五山校区自由步行、骑行或戴上竹蜻蜓飞行，体验四季昼夜和 74 个校园打卡点。">
+<script defer src="vendor/three.min.js?v=170c6789f432"></script>
+<script defer src="src/assets.js?v=97c4acbea38a"></script>
+<script defer src="src/trees.js?v=80f4daeb7abb"></script>
+<script defer src="src/garden.js?v=2ba6d108cf40"></script>
+<script defer src="src/rider.js?v=d2abcca0ed17"></script>
+<script defer src="src/climate.js?v=a9831b6cd6f8"></script>
+<script defer src="src/world.js?v=d85fcf777232"></script>
+<script defer src="src/airspace.js?v=b39620302eb3"></script>
+<script defer src="src/flight.js?v=5c01923fabf1"></script>
+<script defer src="src/weather.js?v=638b9d491fa6"></script>
+<script defer src="src/garage.js?v=b54f80af5023"></script>
+<script defer src="src/map.js?v=9af96625bcb1"></script>
+<script defer src="src/game.js?v=6f85a65b9803"></script>
+</head><body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 6.8h3.5L9 4h6l1.5 2.8H20a2 2 0 0 1 2 2v9.4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zm7-3v15m6-12v15"/></symbol>
+<symbol id="i-walk" viewBox="0 0 32 32"><circle cx="18" cy="5" r="3.4" fill="currentColor" stroke="none"/><path stroke-width="3.2" d="m9 29 4-6 3-12 5 6 5 .7M6 17l3.5-5 6.5-1-1.5 8 6.5 4 1.6 6"/></symbol>
+<symbol id="i-swap" viewBox="0 0 32 32"><path stroke-width="3" d="M4 11h23l-6-6m6 16H4l6 6"/></symbol>
+<symbol id="i-bike" viewBox="0 0 48 34"><g stroke-width="3"><circle cx="9.5" cy="24" r="6.5"/><circle cx="38" cy="24" r="6.5"/><path d="M38 24 31 4h-5m8 10L29 24H17m17-15h7l-1 4h-4"/></g><path stroke="none" fill="currentColor" d="M1 14q1-4 5-4h14q4 0 3 5l-1 8h-6q-1-8-14-7Zm1-6V5h12q6 0 6 3Z"/></symbol>
+<symbol id="i-up" viewBox="0 0 48 42"><g transform="translate(-2 15) rotate(-29 22 17)"><use href="#i-bike" width="45" height="32"/></g><path d="m22 5 3 4m-8 0 3 4M2 26l7-3" stroke-width="2.5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2 15 8.5 22 9.5 17 14.5 18 22 12 18.4 6 22 7 14.5 2 9.5 9 8.5Z" fill="currentColor" stroke-width="1.4"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="m4 16 8-8 8 8" stroke-width="3.6"/></symbol>
+<symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M2 12h4m12 0h4M12 2v4m0 12v4"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-prop" viewBox="0 0 32 32"><g transform="rotate(-15 16 14)"><path d="M16 12C11 7 2 7 2 11s10 3 14 1c5 5 14 5 14 1s-10-3-14-1Z" fill="currentColor"/><path d="M16 12v13m-6 0q6-6 12 0" stroke-width="3"/><circle cx="16" cy="11" r="2" fill="currentColor"/></g><path d="M4 19q3 2 6 2M22 4l5 1" stroke-width="1.6"/></symbol>
+<symbol id="i-rise" viewBox="0 0 32 32"><path d="m6 15 10-9 10 9M6 25l10-9 10 9" stroke-width="4"/></symbol>
+<symbol id="i-land" viewBox="0 0 32 32"><path d="M16 3v17m-8-8 8 8 8-8M5 26h22" stroke-width="3.4"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.2" fill="#ffce54" stroke="#e79622" stroke-width="1.5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.6 1.6m12.4 12.4 1.6 1.6m0-15.6-1.6 1.6M5.8 18.2l-1.6 1.6"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6 19a4.8 4.8 0 1 1 .5-9.6 6.4 6.4 0 0 1 12.3 2A3.8 3.8 0 0 1 18 19Z" fill="#deefff" stroke-width="1.7"/></symbol>
+<symbol id="i-rain" viewBox="0 0 24 24"><use href="#i-cloud" y="-4" width="24" height="24"/><path d="m7 18-1 2m6-2-1.5 4m6.5-4-1 2" stroke="#52c4f5"/></symbol>
+<symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 3.6l3 2.2 3-2.2M9 20.4l3-2.2 3 2.2M3 10.4 6.6 9 6 5.4m12 13.2-.6-3.6 3.6-1.4M3 13.6 6.6 15 6 18.6M18 5.4 17.4 9l3.6 1.4" stroke-width="1.7"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M11 2a10 10 0 1 0 11 11A9 9 0 0 1 11 2Z" fill="#ffe8a0" stroke-width="1.3"/><path d="M18 3v5m-2.5-2.5h5"/></symbol>
+</defs></svg>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+<div class="brand"><div class="logotype"><span>探索华农</span><svg viewBox="0 0 210 53"><path d="M10 51C61 48 102 39 177 45C120 46 41 57 10 51" fill="#ffe357" stroke="#ffe357" stroke-width="1"/>
+<g transform="translate(184 16) rotate(14)" stroke="#fff" stroke-width="1.6" fill="#ff89ac"><path d="M0 0C-20-3-9-18-2-9C2-19 13-8 5-2C17-2 12 11 3 5C7 15-10 15-6 5C-17 9-16-7 0 0"/><circle fill="#ffe679" cx="0" cy="0" r="3"/></g></svg></div>
+<button id="place" class="glass"><svg><use href="#i-pin"/></svg><span id="loc">南门牌坊</span></button>
+</div>
+<div id="top">
+<div class="utility"><button id="forecast" class="round glass" aria-label="天气、季节与时间" title="天气、季节与时间 (T)"><svg><use id="skyIcon" href="#i-sun"/></svg></button><button id="pause" class="round glass" aria-label="暂停和设置" title="暂停和设置 (P)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4.6"/></svg></button><button id="camera" class="round glass" title="切换视角 (V)" aria-label="切换视角"><svg><use href="#i-camera"/></svg></button></div>
+<button id="radar" aria-label="校园地图和打卡" title="校园地图 (M)">
+<canvas id="mini" width="328" height="328"></canvas><strong>N</strong><div id="count"><svg><use href="#i-star"/></svg><span id="found">1</span><em>/ 74</em></div><i><svg><use href="#i-map"/></svg></i>
+</button>
+</div>
+<div id="target" hidden><svg><use href="#i-pin"/></svg><b></b><span></span></div>
+<div id="joy"><div id="jbase"><svg><use href="#i-arrow"/></svg><svg><use href="#i-arrow"/></svg><svg><use href="#i-arrow"/></svg><svg><use href="#i-arrow"/></svg><div id="knob"></div></div><label>W A S D</label></div>
+<div id="gauge" role="button" tabindex="0" title="查看车库 (G)" aria-label="打开车库">
+<div class="digits"><span id="speed">00</span> <i>km/h</i></div><div class="bar"><div id="progress"></div></div>
+<div class="mode"><svg><use id="modeIcon" href="#i-bike"/></svg><span id="vehicle">小蓝</span></div>
+</div>
+<div id="actions">
+<button id="fly" class="round glass" title="使用竹蜻蜓 (F)"><kbd>F</kbd><svg><use href="#i-prop"/></svg><span>竹蜻蜓</span></button>
+<button id="rise" class="round glass" hidden><kbd>空格</kbd><svg><use href="#i-rise"/></svg><span>上升</span></button>
+<button id="sink" class="round glass" hidden><kbd>C</kbd><svg><use href="#i-rise"/></svg><span>下降</span></button>
+<button id="land" class="round glass" hidden><kbd>F</kbd><svg><use href="#i-land"/></svg><span>降落</span></button>
+<button id="swap" class="round glass"><kbd>Q</kbd><svg><use href="#i-swap"/></svg><span>换车</span></button>
+<button id="ride" class="round glass"><kbd>E</kbd><svg><use id="rideIcon" href="#i-walk"/></svg><span id="summon">下车</span></button>
+<button id="stunt" class="round"><kbd>空格</kbd><svg><use href="#i-up"/></svg><span id="trick">翘头</span></button>
+</div>
+<div id="gears" role="group" aria-label="切换挡位"><button aria-label="一挡 30 公里每小时">1挡<b>30</b></button><button aria-label="二挡 70 公里每小时">2挡<b>70</b></button><button aria-label="三挡 120 公里每小时">3挡<b>120</b></button></div>
+<div id="altimeter" hidden><div><span>离地</span><b id="metres">0.0</b><span>m</span></div><div class="track"><i></i></div><strong id="airHint">悬停</strong></div>
+<div id="impact" hidden></div>
+<div id="toast" hidden></div></div>
+<div id="weather" role="dialog" aria-label="天气与时间" hidden>
+<section class="skycard">
+<header><h2>天气与时间</h2><button id="restoreSky">恢复默认</button><button class="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+<div class="clockrow"><label for="clockRange">校园时间</label><output id="hour" for="clockRange">14:00</output></div>
+<input type="range" id="clockRange" min="0" max="95" step="1" value="56" aria-label="校园时间">
+<div class="skyset" id="times"><button data-v="6">清晨</button><button data-v="12">正午</button><button data-v="18">黄昏</button><button data-v="22">夜晚</button></div>
+<div class="skyset" id="weathers" aria-label="天气"><button data-v="sunny"><svg><use href="#i-sun"/></svg>晴天</button><button data-v="cloudy"><svg><use href="#i-cloud"/></svg>阴天</button><button data-v="rain"><svg><use href="#i-rain"/></svg>下雨</button><button data-v="snow"><svg><use href="#i-snow"/></svg>下雪</button></div>
+<div class="skyset" id="seasons" aria-label="季节"><button data-v="spring">春季</button><button data-v="summer">夏季</button><button data-v="autumn">秋季</button><button data-v="winter">冬季</button></div>
+<button id="finishSky" class="close">继续探索</button>
+</section></div>
+<div id="atlas" class="overlay" hidden>
+<div class="panel chart">
+<header><h2>校园地图</h2><span class="tag" id="total"></span><button class="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+<div class="mapgrid">
+<div id="chart"><canvas id="plan"></canvas><div class="zoom"><button id="plus">＋</button><button id="minus">−</button><button id="here" aria-label="定位到我"><svg><use href="#i-aim"/></svg></button></div></div>
+<section><input id="search" autocomplete="off" placeholder="搜索地标" aria-label="查找地标"><div id="listing"></div></section>
+</div><footer><div><strong id="selected"></strong><small id="walkdist"></small></div><button id="seek">设为目标</button><button class="primary" id="teleport">传送</button></footer>
+</div></div>
+<div id="settings" class="overlay" hidden><div class="panel menu">
+<header><h2>探索华农</h2><button class="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+<div class="guide"><strong>自由探索</strong>
+<p>左侧摇杆控制方向和速度，向后拉可刹车或倒车。拖动画面转动镜头，点相机切换远近视角。</p>
+<p>点「下车」步行，点「召唤」上车。三挡限速依次为 30、70、120 km/h。</p><p>三挡且时速超过 70 km/h 才能翘头。轻点切换，长按松手落地。降至 70 km/h 自动落地，前轮落地后才能换挡。</p><p>普通骑行撞楼或撞墙会停车，只有翘头撞上时才会摔车。扶起后可继续骑行。</p>
+<p>点「竹蜻蜓」起飞，摇杆控制移动，长按上升或下降，松开悬停。限速 70 km/h，最高离地 50 米。在空旷干地上方点「降落」回到步行。</p>
+<p>点右上角天气图标，选择天气、四季或拖动时间轴，画面实时变化。</p>
+<p>点右上角地图选择目的地。靠近观景点即可打卡，进度保存在本机。</p>
+<p class="desk">WASD 或方向键移动，E 上下车，Q 换车，空格翘头，1 / 2 / 3 换挡，F 起飞或降落，飞行时空格上升、C 下降，T 天气和时间，G 车库，V 切视角，M 地图，P 暂停。</p>
+<div class="opts"><button id="showroom">车库</button><button id="back">回到南门</button><button id="quality">画质 · 自动</button><button id="screen">全屏</button></div>
+<details><summary>地图数据与制作说明</summary><p>《探索华农》校园探索游戏 · 非官方作品。模型依据 <a href="https://didiaodelaoying1.github.io/SCAU-/" target="_blank" rel="noopener">Digital SCAU 2.0</a> 的五山校区数据，经过分块、量化、地标细化、材质和局部景观调整。建筑、桥面和树位含估算，游戏不用于实地导航。</p><p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Overture Maps Foundation · Qian Shi 等 <a href="https://doi.org/10.5281/zenodo.8174931" target="_blank" rel="noopener">East Asian Buildings</a> (CC BY 4.0) · NASA/USGS SRTM. Contains modified Copernicus Sentinel data (2026). 衍生地图数据库适用 <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>。<a href="https://github.com/DIDIAODELAOYING1/SCAU-/blob/main/docs/sources.md" target="_blank" rel="noopener">原始资料说明</a>。三维引擎 Three.js (MIT)，车辆使用 Blender 制作。</p></details></div>
+<button class="primary close" id="resume">继续探索</button></div></div>
+<div id="garage" hidden><div id="turntable"></div>
+<header><div><h2>我的车库</h2><small>拖动旋转 · 双指或滚轮缩放</small></div><button class="close" aria-label="返回"><svg><use href="#i-close"/></svg></button></header>
+<div class="switcher"><button id="blue"><i></i>小蓝</button><button id="yellow"><i></i>小黄</button><button id="choose"><svg><use href="#i-bike"/></svg>骑上它</button></div>
+</div><div id="loading"><b>探索华农</b><div><i></i></div><span id="status">正在加载五山校区…</span></div>
+
+<noscript>请允许浏览器运行 JavaScript 后重新载入游戏。</noscript></body></html>
