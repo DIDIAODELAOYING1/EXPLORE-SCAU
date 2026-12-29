@@ -90,7 +90,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
   for(let j=0;j<d.signs.length;j++){
    const [name,x,y,z,tx,ty,w,h]=d.signs[j];
    const X=j%6*512,Y=Math.floor(j/6)*80;
-   g.fillStyle='#244761';g.fillRect(X,Y,512,80);
+   g.fillStyle=name==='林风亭'?'#20211c':name.includes('↓')?'#1263a9':'#244761';g.fillRect(X,Y,512,80);
    g.strokeStyle='#dfc292';g.lineWidth=3;g.strokeRect(X+5,Y+5,502,70);
    g.fillStyle='#fff5cb';g.font='bold 49px "Microsoft YaHei", sans-serif';
    g.fillText(name.split(' · ')[0],X+256,Y+41,472);
@@ -106,6 +106,48 @@ function createWorld(scene,renderer,d,clouds,illumination){
   scene.add(new T.Mesh(mesh,new T.MeshBasicMaterial({map:tex,side:T.DoubleSide})))
  }
  makeNameplates();
+ // Paint the entrance directory from the game map. The board has no network dependencies.
+ function makeWayfinding(){
+  if(!d.guideBoard||typeof document==='undefined')return;
+  function panel([x,y,z,a,w,h],canvas){
+   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+   const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,alphaTest:.08}));
+   mesh.position.set(x,z,-y);mesh.rotation.y=a;scene.add(mesh);
+  }
+  const c=document.createElement('canvas');c.width=1024;c.height=616;
+  const g=c.getContext('2d'),ink='#185248',cream='#fff8df';
+  function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}
+  function text(s,x,y,px,color=ink){
+   g.font='bold '+px+'px "Microsoft YaHei",sans-serif';g.fillStyle=color;g.fillText(s,x,y);
+  }
+  rect(0,0,1024,616,cream);rect(0,0,1024,94,ink);
+  text('华南农业大学   校园导览图',32,62,44,cream);
+  text('五山校区',812,59,33,'#efce82');
+  rect(16,108,992,488,'#e0eccf');
+  g.save();g.beginPath();g.rect(16,108,992,488);g.clip();
+  const X=x=>512+x*.30,Y=y=>361-y*.255;
+  function path(points,color,width=0){
+   g.beginPath();for(const [x,y] of points)g.lineTo(X(x),Y(y));
+   if(width){g.strokeStyle=color;g.lineWidth=width;g.stroke()}else{g.fillStyle=color;g.fill()}
+  }
+  for(const p of d.water)path(p,'#67bfd5');
+  for(const p of d.roads)path(p,'#fffff9',3.8);
+  for(const [,p] of d.footprints)path(p[0],'#b58963');
+  for(const [name,x,y] of [['华山',-1370,315],['燕山',-237,555],['启林北',1110,480],['启林南',1042,138],['泰山',1045,-550],['主校区',-600,-184],['树木园',180,-363]]){
+   g.lineWidth=5;g.strokeStyle=cream;g.font='bold 25px sans-serif';g.strokeText(name,X(x),Y(y));
+   text(name,X(x),Y(y),25);
+  }
+  const x=X(d.guideBoard[0]),y=Y(d.guideBoard[1]);
+  g.beginPath();g.arc(x,y,10,0,TAU);g.fillStyle='#db462e';g.fill();
+  rect(x-190,y-20,177,39,'#be442b');text('当前位置 · 西南门',x-183,y+7,20,'white');
+  text('↑ 北',919,149,25);g.restore();panel(d.guideBoard,c);
+  if(!d.inscription)return;
+  const stone=document.createElement('canvas');stone.width=128;stone.height=512;
+  const brush=stone.getContext('2d');brush.fillStyle='#9d311f';brush.font='bold 110px KaiTi, serif';
+  [...'林風亭'].forEach((v,i)=>brush.fillText(v,9,i*160+125));
+  panel([...d.inscription,0,.34,1.15],stone);
+ }
+ makeWayfinding();
  // Blossom petals drift from local trees. A single dynamic geometry keeps draw calls low.
  function blossomWind(){
   const flowers=d.planting.filter(t=>t[5]===1);
@@ -454,8 +496,15 @@ function createWorld(scene,renderer,d,clouds,illumination){
   }
   return false
  }
- function wall(x,y,r=.28,tree=true){
+ function wall(x,y,r=.28,tree=true,z){
   if(Math.abs(x)>1640||Math.abs(y)>953||structure(x,y,r))return true;
+    // The railings and flower boxes are above the road passing under the bridge.
+    if(d.bridgeFrame && z>13.5 && x>318 && x<569){
+     const [ox,oy,c,s]=d.bridgeFrame,t=(x-ox)*c+(y-oy)*s;
+     const side=Math.abs((y-oy)*c-(x-ox)*s);
+     if(t>0 && t<244 && Math.abs(side-9.42)<.135+r)return true;
+     if(t>15.8 && t<232.2 && (Math.abs(side-4.34)<.18+r || Math.abs(side-7.285)<.245+r))return true;
+    }
   if(Math.abs(x+614)<2.65+r&&Math.abs(y+388)<1.45+r||Math.abs(x+486.2)<2.6+r&&Math.abs(y+370.56)<2.1+r)return true;
   const seats=tree&&furniture.get(key(x,y));
   if(seats)for(let [u,v,a,b,w] of seats)if(closeTo(x,y,r+w,u,v,a,b))return true;
@@ -507,11 +556,19 @@ function createWorld(scene,renderer,d,clouds,illumination){
  }
  function floor(x,y,hint){
   let h=base(x,y),a=tileGrid.get(key(x,y)),upper=h+.18;
-  if(x>319&&x<568&&Math.abs(y+589.81-.02794*(x-321))<10.2&&(hint==null||hint>13.5||x<335||x>547))upper=29; if(a)for(const t of a){
+  if(x>309&&x<568&&Math.abs(y+589.81-.02794*(x-321))<10.2&&(hint==null||hint>13.5||x<335||x>547))upper=29;
+  if(a)for(const t of a){
    const dx=x-t[0],dy=y-t[1],u=t[3]*dx+t[4]*dy,v=t[5]*dx+t[6]*dy;
    if(u<-.0001||v<-.0001||u+v>1.0001)continue;
    const f=t[2]+u*t[7]+v*t[8];
    if(f>h&&f<upper)h=f;
+  }
+  // Use a smooth walk surface through the centre of the 24 stone treads.
+  const p=d.pavilion;
+  if(p && Math.abs(x-p[0])<p[2] && y>=p[4] && y<p[1]+p[2]){
+   const dx=Math.abs(x-p[0]),dy=Math.abs(y-p[1]);
+   if(y<p[5] && dx<p[7])h=Math.max(h,mix(p[6],p[3],clamp((y-p[4]+.225)/(p[5]-p[4]),0,1)));
+   if(dy<=p[2]*.866026 && dx+dy*.57735<=p[2])h=p[3];
   }
   return h;
  }

@@ -196,7 +196,7 @@ async function play(){
  const towards=(a,b,k)=>a+clamp(b-a,-k,k),damp=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt));
  function can(x,y){
   let q=s.mode?.34:.24;
-  return !world.wall(x,y,q)&&world.dry(x,y)
+  return !world.wall(x,y,q,true,s.z)&&world.dry(x,y)
  }
  let braking=false;
  function hit(dx,dy){
