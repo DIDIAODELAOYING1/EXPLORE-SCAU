@@ -40,7 +40,7 @@ function roadSuspension(strips=[]){
 async function play(){
  const [d,models,clouds,illumination]=await Promise.all([openCampus(),inflateAsset('models'),new T.TextureLoader().loadAsync(skyImage),new T.TextureLoader().loadAsync(staticImage)]);
  const canvas=$('view'),r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
- const sc=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.215,4400);
+ const sc=new T.Scene(),cam=new T.PerspectiveCamera(55,1,.215,4400);
  cam.layers.enable(1);
  const world=createWorld(sc,r,d,clouds,illumination),player=createRider(models);sc.add(player.root);world.shadeRider(player.root);
  let tune=0,auto=mobile?1.42:1.5,camMode=0,dialog='',head=0,preview=1,lookAt=0,track=null,hoist=false,holdTime=-1,stuntTime=0;
@@ -80,10 +80,10 @@ async function play(){
  const gate=spots.find(a=>a.key==='southgate');
  function resize(){
   let lim=tune===1?.95:tune===2?2:auto;
-  r.setPixelRatio(Math.min(devicePixelRatio,lim,Math.sqrt((tune===2?3500000:1960000)/(innerWidth*innerHeight))));
-  r.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  r.setPixelRatio(Math.min(devicePixelRatio,lim,Math.sqrt((tune===2?3500000:1960000)/(w*h))));
+  r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
  }
- resize();addEventListener('resize',resize);
  const joy=$('joy'),knob=$('knob');
  let stick=null,ix=0,iy=0,orbit=0,lift=0,pitch=0,frTime=0,hidden=false,notice;
  function toast(str,ms=1900){clearTimeout(notice);$('toast').textContent=str;$('toast').hidden=false;notice=setTimeout(()=>$('toast').hidden=true,ms)}
@@ -175,20 +175,22 @@ async function play(){
  function view(){residence=0;camMode=(camMode+1)%3;orbit=lift=0;preview=0;toast(['跟随视角','俯瞰视角','侧后视角'][camMode],1000)}
  function moveJoy(e){
    if(stick!==e.pointerId)return;
-   let r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5;
-   let R=r.width*.28,n=Math.max(R,Math.hypot(x,y));
+   const [px,py]=gamePoint(e,joy),size=joy.clientWidth;
+   let x=px-size*.5,y=py-size*.5;
+   let R=size*.28,n=Math.max(R,Math.hypot(x,y));
    ix=x/n;iy=-y/n;
    if(Math.abs(ix)<.11)ix=0;if(Math.abs(iy)<.1)iy=0;
    knob.style.transform='translate('+ix*R+'px,'+-iy*R+'px)'
  }
  joy.onpointerdown=e=>{e.preventDefault();if(crash>=0||stick!=null)return;stick=e.pointerId;joy.setPointerCapture(stick);moveJoy(e)};
  joy.onpointermove=moveJoy;joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{if(e.pointerId===stick){stick=null;ix=iy=0;knob.style.transform=''}};
- canvas.onpointerdown=e=>{if(track||dialog||crash>=0)return;canvas.setPointerCapture(e.pointerId);track=[e.clientX,e.clientY,e.pointerId]};
+ canvas.onpointerdown=e=>{if(track||dialog||crash>=0)return;canvas.setPointerCapture(e.pointerId);track=[...gamePoint(e),e.pointerId]};
  canvas.onpointermove=e=>{
   if(!track||e.pointerId!==track[2])return;
-  residence=0;orbit-=(e.clientX-track[0])*.0065;
-  lift=clamp(lift+(e.clientY-track[1])*.009,-.72,3.65);
-  track[0]=e.clientX;track[1]=e.clientY;lookAt=2.1
+  const [x,y]=gamePoint(e);
+  residence=0;orbit-=(x-track[0])*.0065;
+  lift=clamp(lift+(y-track[1])*.009,-.72,3.65);
+  track[0]=x;track[1]=y;lookAt=2.1
  };
  canvas.onpointerup=canvas.onpointercancel=e=>{if(track&&e.pointerId===track[2])track=null};
  canvas.oncontextmenu=e=>e.preventDefault();
@@ -215,9 +217,6 @@ async function play(){
  rangeOptions.forEach((b,j)=>b.onclick=()=>setSight(j,true));
  setSight(selectedSight);
  $('quality').onclick=()=>{tune=(tune+1)%3;resize();$('quality').textContent='画质 · '+['自动','流畅','高清'][tune]};
- if(!document.documentElement.requestFullscreen)$('screen').hidden=true;
- $('screen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('screen').textContent='暂不支持全屏'}};
- document.addEventListener('fullscreenchange',()=>{$('screen').textContent=document.fullscreenElement?'退出全屏':'全屏';resize()});
  addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'&&e.code!=='Escape'&&!(dialog==='weather'&&e.code==='KeyT'))return;
   if(e.altKey||e.ctrlKey||e.metaKey)return;
@@ -453,6 +452,11 @@ async function play(){
   if(s.time>=nextUI){hud();nextUI=s.time+.09}
   draw(dt)
  }
+ setupViewport(()=>{
+  if(holdTime>=0){hoist=sprint=false;display()}
+  released();resize();map.resize();garage.resetDrag();
+  if(dialog&&dialog!=='garage')draw(0)
+ });
  jump(gate,true);draw(0);
  document.querySelector('#count em').textContent='/ '+spots.length;
  $('hud').hidden=false;$('loading').hidden=true;window.ready=true;

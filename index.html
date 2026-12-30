@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#52b4de">
-<title>探索华农</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="src/style.css?v=347b0e4b3148">
+<title>探索华农</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="src/style.css?v=b0b239ca5076">
 <meta name="description" content="在华南农业大学五山校区自由步行、骑行或戴上竹蜻蜓飞行，体验四季昼夜和 78 个校园打卡点。">
 <script defer src="vendor/three.min.js?v=170c6789f432"></script>
 <script defer src="src/assets.js?v=4f4e2e2be1b7"></script>
@@ -13,12 +13,14 @@
 <script defer src="src/airspace.js?v=b39620302eb3"></script>
 <script defer src="src/flight.js?v=5c01923fabf1"></script>
 <script defer src="src/weather.js?v=8b7abfbc40ae"></script>
-<script defer src="src/garage.js?v=b54f80af5023"></script>
-<script defer src="src/map.js?v=493e26a1dc21"></script>
-<script defer src="src/game.js?v=d5aec67eee56"></script>
+<script defer src="src/viewport.js?v=b26dcb073c3d"></script>
+<script defer src="src/garage.js?v=24392871c214"></script>
+<script defer src="src/map.js?v=ec17a63585b9"></script>
+<script defer src="src/game.js?v=48daa95803c3"></script>
 </head><body>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
 <defs>
+<symbol id="i-landscape" viewBox="0 0 28 26"><rect x="3" y="6.5" width="22" height="13" rx="2.8"/><path d="M21.5 12v2M7 3.5a13 13 0 0 1 13.4-.2m.1 19.3a13 13 0 0 1-13.4-.2M18 4l3-.5-.8-3M10 22l-3 .4.8 3" stroke-width="1.8"/></symbol>
 <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 6.8h3.5L9 4h6l1.5 2.8H20a2 2 0 0 1 2 2v9.4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -39,6 +41,7 @@
 <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 3.6l3 2.2 3-2.2M9 20.4l3-2.2 3 2.2M3 10.4 6.6 9 6 5.4m12 13.2-.6-3.6 3.6-1.4M3 13.6 6.6 15 6 18.6M18 5.4 17.4 9l3.6 1.4" stroke-width="1.7"/></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M11 2a10 10 0 1 0 11 11A9 9 0 0 1 11 2Z" fill="#ffe8a0" stroke-width="1.3"/><path d="M18 3v5m-2.5-2.5h5"/></symbol>
 </defs></svg>
+<div id="stage">
 <canvas id="view"></canvas>
 <div id="hud" hidden>
 <div class="brand"><div class="logotype"><span>探索华农</span><svg viewBox="0 0 210 53"><path d="M10 51C61 48 102 39 177 45C120 46 41 57 10 51" fill="#ffe357" stroke="#ffe357" stroke-width="1"/>
@@ -46,7 +49,8 @@
 <button id="place" class="glass"><svg><use href="#i-pin"/></svg><span id="loc">南门牌坊</span></button>
 </div>
 <div id="top">
-<div class="utility"><button id="forecast" class="round glass" aria-label="天气、季节与时间" title="天气、季节与时间 (T)"><svg><use id="skyIcon" href="#i-sun"/></svg></button><button id="pause" class="round glass" aria-label="暂停和设置" title="暂停和设置 (P)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4.6"/></svg></button><button id="camera" class="round glass" title="切换视角 (V)" aria-label="切换视角"><svg><use href="#i-camera"/></svg></button></div>
+<div class="utility"><button id="forecast" class="round glass" aria-label="天气、季节与时间" title="天气、季节与时间 (T)"><svg><use id="skyIcon" href="#i-sun"/></svg></button><button id="pause" class="round glass" aria-label="暂停和设置" title="暂停和设置 (P)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4.6"/></svg></button><button id="camera" class="round glass" title="切换视角 (V)" aria-label="切换视角"><svg><use href="#i-camera"/></svg></button>
+<button id="landscape" class="round glass" aria-pressed="false" aria-label="开启横屏" hidden><svg><use href="#i-landscape"/></svg><span>横屏</span></button></div>
 <button id="radar" aria-label="校园地图和打卡" title="校园地图 (M)">
 <canvas id="mini" width="328" height="328"></canvas><strong>N</strong><div id="count"><svg><use href="#i-star"/></svg><span id="found">1</span><em>/ 78</em></div><i><svg><use href="#i-map"/></svg></i>
 </button>
@@ -90,7 +94,7 @@
 </div><footer><div><strong id="selected"></strong><small id="walkdist"></small></div><button id="seek">设为目标</button><button class="primary" id="teleport">传送</button></footer>
 </div></div>
 <div id="settings" class="overlay" hidden><div class="panel menu">
-<header><h2>探索华农</h2><button class="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+<header><h2>探索华农</h2><button id="orientation" aria-pressed="false" hidden><svg><use href="#i-landscape"/></svg><span>开启横屏</span></button><button class="close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
 <div class="guide">
 <div class="view-range">
 <div id="sight" role="group" aria-label="渲染距离"><strong>渲染距离</strong><button>标准</button><button>远</button><button>超远</button></div>
@@ -109,5 +113,6 @@
 <header><div><h2>我的车库</h2><small>拖动旋转 · 双指或滚轮缩放</small></div><button class="close" aria-label="返回"><svg><use href="#i-close"/></svg></button></header>
 <div class="switcher"><button id="blue"><i></i>小蓝</button><button id="yellow"><i></i>小黄</button><button id="choose"><svg><use href="#i-bike"/></svg>骑上它</button></div>
 </div><div id="loading"><b>探索华农</b><div><i></i></div><span id="status">正在加载五山校区…</span></div>
+</div>
 
 <noscript>请允许浏览器运行 JavaScript 后重新载入游戏。</noscript></body></html>

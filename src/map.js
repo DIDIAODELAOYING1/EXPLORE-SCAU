@@ -89,6 +89,7 @@ function makeMap(d,s,visits,jump,show){
   }
  }
  function resize(reset=false){
+  drag=null;
   if($('atlas').hidden)return;
   W=cvs.clientWidth;H=cvs.clientHeight;
   cvs.width=Math.round(W*1.75);cvs.height=Math.round(H*1.75);
@@ -126,17 +127,20 @@ function makeMap(d,s,visits,jump,show){
  $('here').onclick=()=>{cx=s.x;cy=s.y;scale=1.3;paint()};
  $('seek').onclick=()=>{goal=goal===selected?null:selected;show('');update()};
  $('teleport').onclick=()=>{goal=null;show('');jump(selected)};
- cvs.onpointerdown=e=>{cvs.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,cx,cy]};
- cvs.onpointermove=e=>{if(drag){cx=clamp(drag[2]-(e.clientX-drag[0])/scale,-1600,1600);cy=clamp(drag[3]+(e.clientY-drag[1])/scale,-910,920);paint()}};
+ cvs.onpointerdown=e=>{cvs.setPointerCapture(e.pointerId);drag=[...gamePoint(e,cvs),cx,cy]};
+ cvs.onpointermove=e=>{if(drag){
+  const [x,y]=gamePoint(e,cvs);
+  cx=clamp(drag[2]-(x-drag[0])/scale,-1600,1600);cy=clamp(drag[3]+(y-drag[1])/scale,-910,920);paint()
+ }};
  cvs.onpointerup=e=>{
-  if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<8){
-   const x=cx+(e.offsetX-W/2)/scale,y=cy-(e.offsetY-H/2)/scale;
+  const [px,py]=gamePoint(e,cvs);
+  if(drag&&Math.hypot(px-drag[0],py-drag[1])<8){
+   const x=cx+(px-W/2)/scale,y=cy-(py-H/2)/scale;
    let nearest=spots.slice().sort((a,b)=>Math.hypot(x-a.sx,y-a.sy)-Math.hypot(x-b.sx,y-b.sy))[0];
    select(nearest);let item=options.find(t=>t[0]===nearest);if(item)item[1].scrollIntoView({block:'nearest'})
   }drag=null
  };
  cvs.onpointercancel=()=>drag=null;
- cvs.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.80:1.25,e.offsetX,e.offsetY)};
- window.addEventListener('resize',()=>resize());
- return {open,update}
+ cvs.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.80:1.25,...gamePoint(e,cvs))};
+ return {open,update,resize}
 }

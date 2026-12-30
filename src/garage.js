@@ -49,11 +49,11 @@ function makeGarage(renderer,player,show,pick){
  let pinch=0;
  function diff(){let [a,b]=active.values();return Math.hypot(a.x-b.x,a.y-b.y)}
  const pad=$('turntable');
- pad.onpointerdown=e=>{active.set(e.pointerId,{x:e.clientX,y:e.clientY});autoplay=false;pad.setPointerCapture(e.pointerId);if(active.size===2)pinch=diff()};
+ pad.onpointerdown=e=>{const [x,y]=gamePoint(e);active.set(e.pointerId,{x,y});autoplay=false;pad.setPointerCapture(e.pointerId);if(active.size===2)pinch=diff()};
  pad.onpointermove=e=>{
    const a=active.get(e.pointerId);if(!a)return;
-   const dx=e.clientX-a.x,dy=e.clientY-a.y;
-   a.x=e.clientX;a.y=e.clientY;
+   const [x,y]=gamePoint(e),dx=x-a.x,dy=y-a.y;
+   a.x=x;a.y=y;
    if(active.size===1){theta-=dx*.009;el=clamp(el+dy*.007,.033,1.34)}
    if(active.size===2){const d=diff();zoom=clamp(zoom*pinch/Math.max(d,1),.49,1.48);pinch=d}
  };
@@ -62,14 +62,15 @@ function makeGarage(renderer,player,show,pick){
  pad.ondblclick=()=>{zoom=1;el=.219;autoplay=true};
  function draw(dt){
   if(autoplay)theta+=dt*.198;
-  camera.aspect=innerWidth/innerHeight;
+  camera.aspect=renderer.domElement.clientWidth/renderer.domElement.clientHeight;
   const vert=camera.aspect<.86;
-  const dist=Math.max(vert?3.16:3.72,(vert?3.62:4.05)/camera.aspect)*zoom;
+  const compact=mobile&&camera.aspect>1.3&&renderer.domElement.clientHeight<480;
+  const dist=Math.max(vert?3.16:compact?4.18:3.72,(vert?3.62:4.05)/camera.aspect)*zoom;
   stage.fog.near=dist+1.1;stage.fog.far=dist+7.2;
   camera.position.set(Math.sin(theta)*Math.cos(el)*dist,.61+Math.sin(el)*dist,Math.cos(theta)*Math.cos(el)*dist);
   camera.lookAt(0,.61,0);camera.updateProjectionMatrix();
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.render(stage,camera);renderer.shadowMap.enabled=false;
  }
- return {open,draw}
+ return {open,draw,resetDrag:()=>active.clear()}
 }
