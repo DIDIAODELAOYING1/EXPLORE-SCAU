@@ -528,7 +528,9 @@ function createWorld(scene,renderer,d,clouds,illumination){
    const ax=x+q[ia]*.005,ay=y+q[ia+1]*.005,az=25+q[ia+2]*.002;
    const bx=x+q[ia+3]*.005,by=y+q[ia+4]*.005,cx=x+q[ia+6]*.005,cy=y+q[ia+7]*.005;
    let det=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
-   if(Math.abs(det)<.004)continue;
+   // Inlaid pitch markings share their edges with the turf. Even the smallest
+   // triangles at a line crossing are part of the walk surface (5 mm XY grid).
+   if(Math.abs(det)<(mat===6 ? .00001 : .004))continue;
    const tri=[ax,ay,az,(cy-ay)/det,(ax-cx)/det,(ay-by)/det,(bx-ax)/det,(q[ia+5]-q[ia+2])*.002,(q[ia+8]-q[ia+2])*.002];
    tris.push(tri);
    indexArea(tileGrid,Math.min(ax,bx,cx),Math.min(ay,by,cy),Math.max(ax,bx,cx),Math.max(ay,by,cy),tri);
