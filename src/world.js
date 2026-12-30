@@ -43,7 +43,6 @@ function createWorld(scene,renderer,d,clouds,illumination){
 
  function setClimate(weather,season,hour){
    climate.setClimate(weather,season,hour);
-   mirrorStamp=-Infinity;
    sx=Infinity; // invalidate directional shadows even while standing still
  }
  const mk=new T.Matrix4(),rshadow=new T.WebGLRenderTarget(256,256,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
@@ -179,8 +178,6 @@ function createWorld(scene,renderer,d,clouds,illumination){
   }
  }
  const petals=blossomWind();
- const reflectedMap={value:null},reflectedVP={value:new T.Matrix4()},lakePlane={value:new T.Vector4(0,0,0,0)};
- let mirrorStamp=-Infinity;
  const terrainMat=new T.ShaderMaterial({
    name:'五山 · 校园与滨水景观',
    uniforms:{...climateUniforms,lampMap:climate.lightMap,indirect:{value:illumination},skyMap,riderMX:{value:mk},riderTex:{value:rshadow.texture},shadowMX:{value:shadeMX},depthMap:{value:rt.depthTexture},clock,pos,axis,lightDir,px:{value:1/depthSize}},
@@ -196,9 +193,6 @@ function createWorld(scene,renderer,d,clouds,illumination){
    fragmentShader:`
    varying vec3 flatN;
    uniform float clock,px;
-   uniform sampler2D reflectedMap;
-   uniform mat4 reflectedVP;
-   uniform vec4 lakePlane;
    uniform vec4 pos;
    uniform vec2 axis;
    uniform mat4 shadowMX,riderMX; uniform sampler2D riderTex;
@@ -235,7 +229,6 @@ function createWorld(scene,renderer,d,clouds,illumination){
     vec3 c=vColor.rgb, n=flatN*(gl_FrontFacing?1.:-1.);
     vec3 v=cameraPosition-wp;
     float dst=length(v),type=floor(vColor.a*255.+.5);
-    if(lakePlane.z>.5 && (type==4. || wp.y<lakePlane.x+.008))discard;
     float s=max(0.,dot(n,lightDir)),vis=getLight(wp+n*.035,s);
     float detail=1.-smoothstep(10.,55.,dst);
     float night=weather.x,glow=weather.y,cloudiness=weather.z,rain=weather.w,snow=season.w;
@@ -286,35 +279,20 @@ function createWorld(scene,renderer,d,clouds,illumination){
       c*=1.-.19*rain;
       c=mix(c,vec3(.84,.89,.92),snow*.52);
     }else if(type==4.){
+      // Diffuse pond colours only. The ripples move with the water, independent
+      // of the camera, sky texture and solar highlights.
       float shoal=step(.45,c.r),pool=step(.8,c.b);
       float flow=step(.63,c.b)*(1.-pool);
       vec2 p=xy-vec2(.32,.56)*clock*flow;
-      float wide=sin(dot(p,vec2(.83,1.59))+clock*.85+sin(p.y*.48));
-      float wave=sin(p.y*7.6+p.x*1.8+wide*1.65+clock*1.82);
-      float fine=lightNoise(p*vec2(2.6,7.4)+vec2(clock*.56,-clock*.87))-.5;
-      float glint=wide*.23+wave*.39+fine*(1.3+rain);
-      vec2 ripple=vec2(wave*.24+wide*.51+fine,glint)*(.64+rain*.58);
-      vec3 N=normalize(vec3(.048*ripple.x,1.,.066*ripple.y));
-      vec3 dir=reflect(-normalize(v),N);
-      float shine=pow(1.-clamp(dot(normalize(v),N),0.,1.),3.);
-      vec3 cirrus=texture2D(skyMap,vec2(.5+atan(dir.x,-dir.z)*.159155+.00029*clock,abs(dir.y)*.63662)).rgb;
-      vec3 skyTint=mix(vec3(.33,.707,.933),vec3(.80,.912,.954),cirrus.r*cirrus.g);
-      vec3 lagoon=mix(vec3(.048,.405,.444),vec3(.107,.536,.501),shoal*.63+fine*.11);
-      c=mix(lagoon,vec3(.08,.615,.76),pool)+.026*glint;
-      c=mix(c,skyTint,.24+.55*shine);
-      c=mix(c,vec3(.29,.435,.506)+.028*wave,.64*cloudiness);
-      float errorY=abs(wp.y-lakePlane.x);
-      float matchHeight=flow*lakePlane.w>.5 ? 1.-smoothstep(.10,.67,errorY) : 1.-step(.045,errorY);
-      if(lakePlane.y*matchHeight>.01){
-       vec4 pr=reflectedVP*vec4(wp,1.);
-       vec2 uv=.5+pr.xy/(2.*max(.01,pr.w)) + ripple*vec2(.006,.013);
-       vec2 edge=min(uv,1.-uv);
-       float weight=smoothstep(.012,.113,min(edge.x,edge.y))*lakePlane.y*matchHeight;
-       vec3 reflected=texture2D(reflectedMap,clamp(uv,.001,.999)).rgb;
-       c=mix(c,reflected*vec3(.83,.965,1.)+.017*glint,weight*(.54+.34*shine-.08*shoal));
-      }
-      emission+=vec3(.82,.949,1.)*smoothstep(.94,1.23,glint)*(.45+.48*shine)*(1.-night)*(1.-cloudiness);
-      emission+=vec3(1.,.717,.328)*pow(max(0.,dot(dir,lightDir)),74.)*(glow+.1*night);
+      float body=lightNoise(p*.147+vec2(.023*clock,0.))-.5;
+      float wide=sin(p.y*1.52+p.x*.53+.84*clock+body*3.6);
+      float swell=lightNoise(p*vec2(.67,3.2)+vec2(.19*clock,.14*clock)+wide*.21)-.5;
+      float small=lightNoise(p*vec2(1.4,8.)-vec2(.24*clock,.79*clock))-.5;
+      vec3 lake=mix(vec3(.16,.552,.58),vec3(.19,.522,.61),flow);
+      lake+=shoal*vec3(.074,.055,.036);
+      c=mix(lake,vec3(.175,.624,.736)+shoal*.041,pool);
+      c=mix(c,vec3(.295,.488,.53),.44*cloudiness);
+      c+=(.073*body+.012*wide+.064*swell+(.036+.045*rain)*small*detail)*vec3(.75,1.,1.);
     }else if(type==16.){
       vec2 uv=vec2((xy.x+xy.y*.78)*.94,wp.y*3.5);
       if(abs(n.z)<.48)uv.x=xy.y*.96;
@@ -403,7 +381,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
       c*=1.-vec3(.33,.293,.24)*sh*vis*(1.-.56*cloudiness);
       c*=1.-ao;
     }
-    float aim=max(0.,dot(-v/dst,lightDir));
+    float aim=type==4.?0.:max(0.,dot(-v/dst,lightDir));
     c+=vec3(1.,.78,.47)*(.092*pow(aim,9.)+.21*pow(aim,49.))*(.38+.62*vis)*(1.-cloudiness);
     c+=vec3(.055,.035,.016)*vis*band*smoothstep(.63,.96,c.r);
     vec3 daylight=c;
@@ -427,7 +405,6 @@ function createWorld(scene,renderer,d,clouds,illumination){
     vec3 hi=max(vec3(0.),c-.88);c=min(c,vec3(.88))+hi/(1.+hi*4.3);
     gl_FragColor=vec4(c,1.);
    }`});
- Object.assign(terrainMat.uniforms,{reflectedMap,reflectedVP,lakePlane});
  const sky=new T.Mesh(new T.SphereGeometry(1,36,20),new T.ShaderMaterial({
    uniforms:{clock,lightDir,skyMap,...climateUniforms},side:T.BackSide,depthWrite:false,
    vertexShader:`varying vec3 v;void main(){v=position;vec4 q=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=q.xyww;}`,
@@ -628,53 +605,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
     scene.overrideMaterial=null;sky.visible=true;climate.hideEffects(false);
    }
  }
- // Only the nearest visible lake gets a reflection pass. Reproject cached
- // frames between updates, using each lake's own horizontal water plane.
- const mirrorCam=new T.PerspectiveCamera(),mirrorPos=new T.Vector3(),mirrorDir=new T.Vector3();
- const look=new T.Vector3(),eye=new T.Vector3(),target=new T.Vector3();
- let mirrorRT,lastLake=-1;
- function reflectWater(cam,model){
-  if(!d.hydro||!renderer)return;
-  const plane=lakePlane.value,time=clock.value;
-  const {x,y,z}=cam.position;
-  let best=mobile?56:88,id=-1;
-  cam.getWorldDirection(look);
-  for(let i=0;i<d.hydro.length;i++){
-   const [l,b,r,t,h]=d.hydro[i];
-   const dist=Math.hypot(x-clamp(x,l,r),-z-clamp(-z,b,t),y-h);
-   if(dist>=best||y<h+.06)continue;
-   if(look.x*((l+r)/2-x)+look.z*(-(t+b)/2-z)+look.y*(h-y)<-.5*Math.hypot(t-b,r-l))continue;
-   best=dist;id=i;
-  }
-  if(id<0){plane.y=0;return}
-  const h=d.hydro[id][4];
-  plane.set(h,1-smoothStepWater(best/(mobile?56:88)),0,d.hydro[id][5]||0);
-  if(!mirrorRT){
-   const width=mobile?288:512;
-   mirrorRT=new T.WebGLRenderTarget(width,width,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
-  }
-  const age=time-mirrorStamp;
-  if(id===lastLake && age>=0 && age<(mobile?.18:.105) && mirrorPos.distanceToSquared(cam.position)<6.25 && mirrorDir.dot(look)>.975)return;
-  lastLake=id;mirrorStamp=time;mirrorPos.copy(cam.position);mirrorDir.copy(look);
-  eye.set(x,2*h-y,z);
-  target.copy(look);target.y*=-1;target.add(eye);
-  mirrorCam.position.copy(eye);mirrorCam.up.set(0,-1,0);mirrorCam.lookAt(target);
-  mirrorCam.aspect=cam.aspect;mirrorCam.fov=Math.min(106,cam.fov+9);
-  mirrorCam.near=.21;mirrorCam.far=mobile?240:355;
-  mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
-  reflectedVP.value.multiplyMatrices(mirrorCam.projectionMatrix,mirrorCam.matrixWorldInverse);
-  const wasVisible=model?.visible;
-  if(model)model.visible=false;
-  plane.z=1;reflectedMap.value=null;climate.hideEffects(true);
-  const original=renderer.getRenderTarget();
-  renderer.setRenderTarget(mirrorRT);
-  renderer.render(scene,mirrorCam);
-  renderer.setRenderTarget(original);
-  climate.hideEffects(false);plane.z=0;reflectedMap.value=mirrorRT.texture;
-  if(model)model.visible=wasVisible;
- }
- function smoothStepWater(d){d=clamp((d-.57)/.43,0,1);return d*d*(3-2*d)}
- return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,reflectWater,setRange(choice){batches?.setRange(choice);return treeStep.setRange(choice)}};
+ return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,setRange(choice){batches?.setRange(choice);return treeStep.setRange(choice)}};
 }
 
 

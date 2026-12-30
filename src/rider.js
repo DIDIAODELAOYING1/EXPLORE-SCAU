@@ -340,7 +340,7 @@ function createRider(modelData) {
     knee.addScaledVector(bend,r);
     bone(a,start,knee);bone(b,knee,end);
   }
-  function tumble(active,t,side,power,time){
+  function tumble(active,t,side,power,time,slideDistance){
     const D=side<0?-1:1,F=clamp(power),p=person.torso;
     const release=recover(t,0,.23),land=.50+.075*F,flight=clamp(t/land),contact=t-land;
     const rise=recover(t,1.73,2.39),mounted=recover(t,2.49,2.8);
@@ -362,6 +362,9 @@ function createRider(modelData) {
     active.light.material.color.setHex(t<.32?0xffb599:0xf32c39);
     actor.quaternion.identity().slerp(crashQ,1-release);
     actor.position.copy(crashP).multiplyScalar(1-release);
+    // The scooter scrubs speed on its side. The rider carries farther forward,
+    // then comes back within reach of the handlebars before standing up.
+    actor.position.z-=Math.min(.97,slideDistance*.085)*recover(t,.075,land+.12)*(1-recover(t,1.06,1.69));
     // A short separation impulse, then free fall onto the outside hip.
     const drift=.83+.135*F,back=.399+.102*F;
     const shift=flight*(1.62-.62*flight);
@@ -485,7 +488,7 @@ function createRider(modelData) {
       ik(l.sleeve,l.fore,shoulder,l.hand.position,arm,.32*s,-1,1);
     }
   }
-  function update({mode=0,speed=0,wheelie=0,turn=0,time=0,dt=0,braking=false,crash=-1,fallSide=1,impact=.5,
+  function update({mode=0,speed=0,wheelie=0,turn=0,time=0,dt=0,braking=false,crash=-1,fallSide=1,impact=.5,slideDistance=0,
       flying=false,altitude=0,climb=0}={}){
     const active=flying?null:bikes[mode],m=Math.abs(speed),w=active?clamp(wheelie):0;
     const fallingNow=!!active&&crash>=0&&crash<2.8;
@@ -507,7 +510,7 @@ function createRider(modelData) {
       return;
     }
     spool=airSpeed=vertical=0;
-    if(fallingNow){tumble(active,crash,fallSide,impact,time);return}
+    if(fallingNow){tumble(active,crash,fallSide,impact,time,slideDistance);return}
     pitch.rotation.x=.752*w;
     lean.rotation.z=active?-steer*clamp(m/7)*(.212-.116*w):0;
     if(active){

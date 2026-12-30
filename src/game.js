@@ -74,6 +74,7 @@ async function play(){
  gears.forEach((el,j)=>el.onclick=()=>selectGear(j));
  selectGear(gear);
  function clearFall(){
+   slide=null;
    crash=-1;impact=0;$('impact').hidden=true;$('hud').classList.remove('fall')
  }
  const gate=spots.find(a=>a.key==='southgate');
@@ -241,6 +242,41 @@ async function play(){
   return !world.wall(x,y,q,true,s.z)&&world.dry(x,y)
  }
  let braking=false;
+ let slide=null;
+ // The fallen rider and bike share a moving ground origin. Check both sides
+ // of the lane before choosing where the rider falls, including on a bend.
+ function planSlide(dx,dy,speed){
+   const duration=.90+.28*impact+(sky.raining?.28:0);
+   const initial=speed*.86,range=initial*duration/2;
+   function clearance(side){
+     let height=s.z;
+     for(let d=.16;d<range+1.32;d+=.16){
+       const x=s.x+dx*d,y=s.y+dy*d,z=world.floor(x,y,height);
+       if(Math.abs(z-height)>.4 || !can(x,y))return Math.max(0,d-1.32);
+       for(let off=.42;off<=1.7;off+=.42){
+         if(!can(x+dy*side*off,y-dx*side*off))return Math.max(0,d-1.32)
+       }
+       height=z
+     }
+     return range
+   }
+   const left=clearance(-1),right=clearance(1);
+   if(left!==right)fallSide=right>left?1:-1;
+   const distance=Math.max(left,right);
+   if(!distance)return null;
+   // Shorten the coast when there is a kerb, wall or water in the way.
+   const time=Math.max(.18,2*distance/initial);
+   return {x:s.x,y:s.y,dx,dy,distance,time}
+ }
+ function coast(){
+   // Integrate constant deceleration by elapsed time, independent of frame rate.
+   const {x,y,dx,dy,distance,time}=slide;
+   const remaining=Math.max(0,1-crash/time);
+   const travel=distance*(1-remaining*remaining);
+   s.x=x+dx*travel;s.y=y+dy*travel;
+   s.z=world.floor(s.x,s.y,s.z);
+   s.speed=2*distance/time*remaining
+ }
  function hit(dx,dy,onStrip=false){
    const k=s.speed*3.6;
    bumps.reset();
@@ -263,6 +299,8 @@ async function play(){
     return score
    }
    fallSide=room(1)>=room(-1)?1:-1;
+   slide=onStrip?planSlide(dx,dy,k/3.6):null;
+   if(slide)coast();
    $('toast').hidden=true;$('hud').classList.add('fall');
    $('impact').textContent=(onStrip?(sky.raining?'雨天减速带摔车':'减速带摔车'):'摔车')+'  ·  '+(k<30.5?k.toFixed(1):Math.round(k))+' km/h';
    $('impact').hidden=false;display();hud()
@@ -270,6 +308,7 @@ async function play(){
  function drive(dt){
    if(crash>=0){
     crash+=dt;
+    if(slide&&s.speed>0)coast();
     if(crash>=2.8){clearFall();released();display()}
     return
    }
@@ -341,7 +380,7 @@ async function play(){
    const back=bumps.rear.height,nose=mix(bumps.front.height,back,wheelie);
    const heave=(nose+back)*.5,tilt=Math.atan((nose-back)/1.20);
    player.root.position.set(x,z+.01+heave,-y);player.root.rotation.set(pitch+tilt,-yaw-.76*preview,0,'YXZ');
-   player.update({mode,speed,wheelie,time,turn:steer,dt,braking,crash,fallSide,impact,flying:air.on,altitude:air.height,climb:air.climb});
+   player.update({mode,speed,wheelie,time,turn:steer,dt,braking,crash,fallSide,impact,slideDistance:slide?.distance||0,flying:air.on,altitude:air.height,climb:air.climb});
    let v=clamp(Math.abs(speed)/(TOP_MPS),0,1),portrait=cam.aspect<.81;
    let f=(portrait?69:cam.aspect<1.2?62:58)+4.1*v;
    let far=camMode===1,side=camMode===2;
@@ -361,6 +400,7 @@ async function play(){
    const fall=crash<0?0:Math.min(1,crash*4,Math.max(0,(2.8-crash)*2.2));
    const jolt=crash<0?0:(.45+impact*.75)*Math.exp(-crash*6);
    if(crash>=0){
+    if(slide&&!side)angle-=.90*(1-clamp(crash/.38,0,1));
     angle=mix(angle,yaw-fallSide*.39,fall)+.044*jolt*Math.cos(65*crash);
     high+=fall*.74+.24*jolt*Math.sin(54*crash);
     focus-=fall*.76;reach-=fall*.55;f+=jolt*5;
@@ -375,7 +415,7 @@ async function play(){
    cam.fov=f;cam.updateProjectionMatrix();
    cam.position.set(px,Math.max(Math.min(z+1.6,world.floor(px,py,z))+.53,z+high),-py);
    cam.lookAt(x+.27*fall*fallSide*Math.cos(yaw),focus+z,-y+.27*fall*fallSide*Math.sin(yaw));
-   world.riderShadow(player.root);world.reflectWater(cam,player.root);r.render(sc,cam);
+   world.riderShadow(player.root);r.render(sc,cam);
  }
  let nextUI=0,interval=0,avg=0;
  function hud(){
