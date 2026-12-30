@@ -1,4 +1,42 @@
 const GEARS=[30,70,120], TOP_KMH=GEARS[2], TOP_MPS=TOP_KMH/3.6;
+// Wheel centres are 1.20 m apart in both vehicle rigs. Sample each accepted
+// movement substep (at most 22 cm) so a 48 cm strip is hit even at 120 km/h.
+function roadSuspension(strips=[]){
+ const wheel=()=>({strip:null,ground:0,age:1,kick:0,height:0});
+ const front=wheel(),rear=wheel();
+ function reset(){Object.assign(front,wheel());Object.assign(rear,wheel())}
+ function contact(w,x,y,dx,dy,speed){
+  for(const b of strips){
+   const a=x-b[0],c=y-b[1],width=b[4];
+   if(Math.abs(a)>width+.25||Math.abs(c)>width+.25)continue;
+   const t=Math.abs(a*b[2]+c*b[3]),edge=Math.max(0,Math.abs(c*b[2]-a*b[3])-width+.22);
+   const q=(t/.24)**2+(edge/.22)**2;
+   if(q>=1)continue;
+   w.ground=.065*Math.min(1,1.14*(1-q));
+   if(w.strip===b)return false;
+   w.strip=b;w.age=0;
+   const across=Math.abs(speed*(dx*b[2]+dy*b[3]));
+   w.kick=.18*Math.min(1,across/TOP_MPS);
+   return true
+  }
+  w.strip=null;w.ground=0;return false
+ }
+ function roll(s,dx,dy,hoist,raining){
+  if(!hoist&&s.wheelie<.05)contact(front,s.x+.60*dx,s.y+.60*dy,dx,dy,s.speed);
+  else {front.strip=null;front.ground=0}
+  const entered=contact(rear,s.x-.60*dx,s.y-.60*dy,dx,dy,s.speed);
+  return entered&&hoist&&s.speed>=(raining?70:100)/3.6
+ }
+ function step(w,dt){
+  w.age+=dt;
+  // A compression impulse followed by a short damped rebound. Keep the
+  // tyre above the rubber even when stopped midway up a strip.
+  const spring=w.age<.6 ? w.kick*1.95*Math.exp(-12*w.age)*Math.sin(24*w.age) : 0;
+  w.height=Math.max(w.ground,spring)
+ }
+ function advance(dt){step(front,dt);step(rear,dt)}
+ return {front,rear,reset,roll,advance}
+}
 async function play(){
  const [d,models,clouds,illumination]=await Promise.all([openCampus(),inflateAsset('models'),new T.TextureLoader().loadAsync(skyImage),new T.TextureLoader().loadAsync(staticImage)]);
  const canvas=$('view'),r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
@@ -8,6 +46,7 @@ async function play(){
  let tune=0,auto=mobile?1.42:1.5,camMode=0,dialog='',head=0,preview=1,lookAt=0,track=null,hoist=false,holdTime=-1,stuntTime=0;
  let s={x:-123.78,y:-676,z:6,yaw:0,mode:1,speed:0,steer:0,wheelie:0,time:0},vehicle=1,keys=new Set(),seen=new Set();
  try{let data=JSON.parse(localStorage.getItem('scau.exp.v1')||'[]');if(Array.isArray(data))seen=new Set(data.filter(k=>spots.some(t=>t.key===k)))}catch{}
+ const bumps=roadSuspension(d.speedBumps);
  let residence=0;
  let gear=2,crash=-1,fallSide=1,impact=0;
  const gears=[...$('gears').children];
@@ -48,7 +87,7 @@ async function play(){
  let stick=null,ix=0,iy=0,orbit=0,lift=0,pitch=0,frTime=0,hidden=false,notice;
  function toast(str,ms=1900){clearTimeout(notice);$('toast').textContent=str;$('toast').hidden=false;notice=setTimeout(()=>$('toast').hidden=true,ms)}
  const air=makeFlight(s,d,world,keys,toast);
- makeWeather(world,show);
+ const sky=makeWeather(world,show);
  function released(){air.release();ix=iy=0;stick=null;knob.style.transform='';track=null;keys.clear();holdTime=-1}
  function show(name){
   dialog=name;released();$('weather').hidden=name!=='weather';$('garage').hidden=name!=='garage';$('settings').hidden=name!=='settings';$('atlas').hidden=name!=='atlas';
@@ -62,6 +101,7 @@ async function play(){
   try{localStorage.setItem('scau.exp.v1',JSON.stringify([...seen]))}catch{}
  }
  function jump(a,init=false){
+  bumps.reset();
   air.reset();clearFall();residence=a.dorm?1:0;s.x=a.sx;s.y=a.sy;s.yaw=a.yaw;head=s.yaw;orbit=lift=0;preview=a===gate?1:0;
   s.speed=s.steer=s.wheelie=pitch=0;hoist=sprint=false;stuntTime=0;lookAt=0;
   world.stream(s.x,s.y);s.z=world.floor(s.x,s.y);unlock(a,true);
@@ -94,6 +134,7 @@ async function play(){
    if(air.on){air.toggleLanding();return}
    if(locked()){toast('前轮落地后才能使用竹蜻蜓');return}
    if(!air.begin())return;
+   bumps.reset();
    released();sprint=hoist=braking=false;head=s.yaw;
    orbit=pitch=lift=preview=residence=lookAt=s.wheelie=0;
    display();hud()
@@ -102,6 +143,7 @@ async function play(){
  function ride(change=false){
    if(air.on){toast('请先降落再骑车');return}
    if(crash>=0)return;
+   bumps.reset();
    hoist=false;sprint=false;holdTime=-1;stuntTime=0;s.wheelie=0;
    if(change)vehicle=3-vehicle;
    s.mode=change||!s.mode?vehicle:0;
@@ -199,13 +241,14 @@ async function play(){
   return !world.wall(x,y,q,true,s.z)&&world.dry(x,y)
  }
  let braking=false;
- function hit(dx,dy){
+ function hit(dx,dy,onStrip=false){
    const k=s.speed*3.6;
+   bumps.reset();
    impact=clamp((k-30)/90,0,1);
    crash=0;released();hoist=sprint=braking=false;
    s.speed=s.steer=s.wheelie=pitch=preview=0;
    orbit=lift=lookAt=0;head=s.yaw;
-   for(let j=0;j<5;j++){
+   for(let j=0;!onStrip&&j<5;j++){
      const x=s.x-dx*.13,y=s.y-dy*.13;
      if(!can(x,y))break;
      s.x=x;s.y=y
@@ -221,7 +264,7 @@ async function play(){
    }
    fallSide=room(1)>=room(-1)?1:-1;
    $('toast').hidden=true;$('hud').classList.add('fall');
-   $('impact').textContent='摔车  ·  '+(k<30.5?k.toFixed(1):Math.round(k))+' km/h';
+   $('impact').textContent=(onStrip?(sky.raining?'雨天减速带摔车':'减速带摔车'):'摔车')+'  ·  '+(k<30.5?k.toFixed(1):Math.round(k))+' km/h';
    $('impact').hidden=false;display();hud()
  }
  function drive(dt){
@@ -268,8 +311,10 @@ async function play(){
      else if(Math.abs(mx)>.012&&safe(x,s.y))s.x=x;
      else if(Math.abs(my)>.012&&safe(s.x,y))s.y=y;
      else {s.speed=0;if(hoist||sprint){hoist=sprint=false;display()}break}
+     if(s.mode&&bumps.roll(s,dx,dy,hoist,sky.raining)){hit(dx,dy,true);return}
     }
    }
+   if(s.mode)bumps.advance(dt);
    let a=world.floor(s.x,s.y,s.z),front=world.floor(s.x+dx*.60,s.y+dy*.60,a),rear=world.floor(s.x-dx*.60,s.y-dy*.60,a);
    let mean=s.mode?clamp((front+rear)*.5,a-.042,a+.06):a;
    s.z=damp(s.z,mean,mean>s.z?39:28,dt);
@@ -293,7 +338,9 @@ async function play(){
  function draw(dt){
    const {x,y,z,yaw,mode,speed,wheelie,time,steer}=s;
    player.root.visible=false;world.update(x,y,z,yaw+.76*preview,mode,time);player.root.visible=true;
-   player.root.position.set(x,z+.01,-y);player.root.rotation.set(pitch,-yaw-.76*preview,0,'YXZ');
+   const back=bumps.rear.height,nose=mix(bumps.front.height,back,wheelie);
+   const heave=(nose+back)*.5,tilt=Math.atan((nose-back)/1.20);
+   player.root.position.set(x,z+.01+heave,-y);player.root.rotation.set(pitch+tilt,-yaw-.76*preview,0,'YXZ');
    player.update({mode,speed,wheelie,time,turn:steer,dt,braking,crash,fallSide,impact,flying:air.on,altitude:air.height,climb:air.climb});
    let v=clamp(Math.abs(speed)/(TOP_MPS),0,1),portrait=cam.aspect<.81;
    let f=(portrait?69:cam.aspect<1.2?62:58)+4.1*v;
@@ -302,6 +349,7 @@ async function play(){
    let high=(mode?2.34:2.05)+v*.57+lift+wheelie*.31+3.25*Number(far)-preview*.58;
    reach+=1.98*residence;high+=.68*residence;
    let focus=.71*residence+(mode?1.65:1.5)+v*.22+(far?.27:0)+preview*.11+(portrait?.16:0);
+   high+=heave*.48;focus+=heave*.32+tilt*.48;
    if(air.on){
     const e=clamp(air.height*.095,0,1);
     reach+=.64*e;
@@ -327,7 +375,7 @@ async function play(){
    cam.fov=f;cam.updateProjectionMatrix();
    cam.position.set(px,Math.max(Math.min(z+1.6,world.floor(px,py,z))+.53,z+high),-py);
    cam.lookAt(x+.27*fall*fallSide*Math.cos(yaw),focus+z,-y+.27*fall*fallSide*Math.sin(yaw));
-   world.riderShadow(player.root);r.render(sc,cam);
+   world.riderShadow(player.root);world.reflectWater(cam,player.root);r.render(sc,cam);
  }
  let nextUI=0,interval=0,avg=0;
  function hud(){

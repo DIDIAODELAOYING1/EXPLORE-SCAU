@@ -43,6 +43,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
 
  function setClimate(weather,season,hour){
    climate.setClimate(weather,season,hour);
+   mirrorStamp=-Infinity;
    sx=Infinity; // invalidate directional shadows even while standing still
  }
  const mk=new T.Matrix4(),rshadow=new T.WebGLRenderTarget(256,256,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
@@ -90,9 +91,10 @@ function createWorld(scene,renderer,d,clouds,illumination){
   for(let j=0;j<d.signs.length;j++){
    const [name,x,y,z,tx,ty,w,h]=d.signs[j];
    const X=j%6*512,Y=Math.floor(j/6)*80;
-   g.fillStyle=name==='林风亭'?'#20211c':name.includes('↓')?'#1263a9':'#244761';g.fillRect(X,Y,512,80);
+   const gilded=['林风亭','静思亭','儒亭'].includes(name);
+   g.fillStyle=gilded?'#20211c':name.includes('↓')?'#1263a9':'#244761';g.fillRect(X,Y,512,80);
    g.strokeStyle='#dfc292';g.lineWidth=3;g.strokeRect(X+5,Y+5,502,70);
-   g.fillStyle='#fff5cb';g.font='bold 49px "Microsoft YaHei", sans-serif';
+   g.fillStyle=gilded?'#ffdc84':'#fff5cb';g.font='bold 49px "Microsoft YaHei", sans-serif';
    g.fillText(name.split(' · ')[0],X+256,Y+41,472);
    const width=w*.71;
    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
@@ -177,7 +179,10 @@ function createWorld(scene,renderer,d,clouds,illumination){
   }
  }
  const petals=blossomWind();
+ const reflectedMap={value:null},reflectedVP={value:new T.Matrix4()},lakePlane={value:new T.Vector4(0,0,0,0)};
+ let mirrorStamp=-Infinity;
  const terrainMat=new T.ShaderMaterial({
+   name:'五山 · 校园与滨水景观',
    uniforms:{...climateUniforms,lampMap:climate.lightMap,indirect:{value:illumination},skyMap,riderMX:{value:mk},riderTex:{value:rshadow.texture},shadowMX:{value:shadeMX},depthMap:{value:rt.depthTexture},clock,pos,axis,lightDir,px:{value:1/depthSize}},
    side:T.DoubleSide,
    vertexShader:`
@@ -191,6 +196,9 @@ function createWorld(scene,renderer,d,clouds,illumination){
    fragmentShader:`
    varying vec3 flatN;
    uniform float clock,px;
+   uniform sampler2D reflectedMap;
+   uniform mat4 reflectedVP;
+   uniform vec4 lakePlane;
    uniform vec4 pos;
    uniform vec2 axis;
    uniform mat4 shadowMX,riderMX; uniform sampler2D riderTex;
@@ -227,6 +235,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
     vec3 c=vColor.rgb, n=flatN*(gl_FrontFacing?1.:-1.);
     vec3 v=cameraPosition-wp;
     float dst=length(v),type=floor(vColor.a*255.+.5);
+    if(lakePlane.z>.5 && (type==4. || wp.y<lakePlane.x+.008))discard;
     float s=max(0.,dot(n,lightDir)),vis=getLight(wp+n*.035,s);
     float detail=1.-smoothstep(10.,55.,dst);
     float night=weather.x,glow=weather.y,cloudiness=weather.z,rain=weather.w,snow=season.w;
@@ -277,15 +286,43 @@ function createWorld(scene,renderer,d,clouds,illumination){
       c*=1.-.19*rain;
       c=mix(c,vec3(.84,.89,.92),snow*.52);
     }else if(type==4.){
-      float wave=.6*sin(xy.x*.87+clock*1.3+sin(xy.y*2.))+sin(xy.y*6.5+sin(xy.x*2.+clock)+clock*.8);
-      float shine=pow(1.-clamp(normalize(v).y,0.,1.),3.);
-      vec3 dir=reflect(-normalize(v),vec3(.028*sin(wave),1.,.024*wave));
-      vec3 cirrus=texture2D(skyMap,vec2(.5+atan(dir.x,-dir.z)*.159155+clock*.00029,abs(dir.y)*.63662)).rgb;
-      c=mix(vec3(.063,.49,.56),vec3(.255,.68,.90),.18+.61*shine+.055*wave);
-      c+=vec3(.45,.32,.23)*cirrus.r*cirrus.g*(.25+.73*shine);
-      c+=vec3(.52,.57,.46)*smoothstep(1.44,1.57,wave)*(.5+.5*shine);
-      c=mix(c,vec3(.32,.46,.57)+.03*wave,.64*cloudiness);
-      emission+=vec3(1.,.717,.328)*pow(max(0.,dot(dir,lightDir)),16.)*(glow+.36*night);
+      float shoal=step(.45,c.r),pool=step(.8,c.b);
+      float flow=step(.63,c.b)*(1.-pool);
+      vec2 p=xy-vec2(.32,.56)*clock*flow;
+      float wide=sin(dot(p,vec2(.83,1.59))+clock*.85+sin(p.y*.48));
+      float wave=sin(p.y*7.6+p.x*1.8+wide*1.65+clock*1.82);
+      float fine=lightNoise(p*vec2(2.6,7.4)+vec2(clock*.56,-clock*.87))-.5;
+      float glint=wide*.23+wave*.39+fine*(1.3+rain);
+      vec2 ripple=vec2(wave*.24+wide*.51+fine,glint)*(.64+rain*.58);
+      vec3 N=normalize(vec3(.048*ripple.x,1.,.066*ripple.y));
+      vec3 dir=reflect(-normalize(v),N);
+      float shine=pow(1.-clamp(dot(normalize(v),N),0.,1.),3.);
+      vec3 cirrus=texture2D(skyMap,vec2(.5+atan(dir.x,-dir.z)*.159155+.00029*clock,abs(dir.y)*.63662)).rgb;
+      vec3 skyTint=mix(vec3(.33,.707,.933),vec3(.80,.912,.954),cirrus.r*cirrus.g);
+      vec3 lagoon=mix(vec3(.048,.405,.444),vec3(.107,.536,.501),shoal*.63+fine*.11);
+      c=mix(lagoon,vec3(.08,.615,.76),pool)+.026*glint;
+      c=mix(c,skyTint,.24+.55*shine);
+      c=mix(c,vec3(.29,.435,.506)+.028*wave,.64*cloudiness);
+      float errorY=abs(wp.y-lakePlane.x);
+      float matchHeight=flow*lakePlane.w>.5 ? 1.-smoothstep(.10,.67,errorY) : 1.-step(.045,errorY);
+      if(lakePlane.y*matchHeight>.01){
+       vec4 pr=reflectedVP*vec4(wp,1.);
+       vec2 uv=.5+pr.xy/(2.*max(.01,pr.w)) + ripple*vec2(.006,.013);
+       vec2 edge=min(uv,1.-uv);
+       float weight=smoothstep(.012,.113,min(edge.x,edge.y))*lakePlane.y*matchHeight;
+       vec3 reflected=texture2D(reflectedMap,clamp(uv,.001,.999)).rgb;
+       c=mix(c,reflected*vec3(.83,.965,1.)+.017*glint,weight*(.54+.34*shine-.08*shoal));
+      }
+      emission+=vec3(.82,.949,1.)*smoothstep(.94,1.23,glint)*(.45+.48*shine)*(1.-night)*(1.-cloudiness);
+      emission+=vec3(1.,.717,.328)*pow(max(0.,dot(dir,lightDir)),74.)*(glow+.1*night);
+    }else if(type==16.){
+      vec2 uv=vec2((xy.x+xy.y*.78)*.94,wp.y*3.5);
+      if(abs(n.z)<.48)uv.x=xy.y*.96;
+      uv.x+=floor(uv.y)*.47;
+      vec2 edge=abs(fract(uv)-.5);
+      float mortar=smoothstep(.426,.48,max(edge.x*.94,edge.y));
+      c+=(rand(floor(uv))-.5)*.115;
+      c+=detail*((lightNoise(xy*9.+wp.y*11.)-.5)*.102-mortar*.107);
     }else if(type==0.||type>=10.){
       float span=dot(xy,normalize(vec2(-n.z,n.x)+.000001));
       if((type==11.||type==15.|| (type==0. && c.b>c.r+.055 && c.g>c.r+.018))&&abs(n.y)<.4){
@@ -390,6 +427,7 @@ function createWorld(scene,renderer,d,clouds,illumination){
     vec3 hi=max(vec3(0.),c-.88);c=min(c,vec3(.88))+hi/(1.+hi*4.3);
     gl_FragColor=vec4(c,1.);
    }`});
+ Object.assign(terrainMat.uniforms,{reflectedMap,reflectedVP,lakePlane});
  const sky=new T.Mesh(new T.SphereGeometry(1,36,20),new T.ShaderMaterial({
    uniforms:{clock,lightDir,skyMap,...climateUniforms},side:T.BackSide,depthWrite:false,
    vertexShader:`varying vec3 v;void main(){v=position;vec4 q=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=q.xyww;}`,
@@ -559,6 +597,9 @@ function createWorld(scene,renderer,d,clouds,illumination){
  function floor(x,y,hint){
   let h=base(x,y),a=tileGrid.get(key(x,y)),upper=h+.18;
   if(x>309&&x<568&&Math.abs(y+589.81-.02794*(x-321))<10.2&&(hint==null||hint>13.5||x<335||x>547))upper=29;
+  if(d.archZones)for(const [u,v,r] of d.archZones){
+   if((x-u)**2+(y-v)**2<r*r){upper=h+2.68;break}
+  }
   if(a)for(const t of a){
    const dx=x-t[0],dy=y-t[1],u=t[3]*dx+t[4]*dy,v=t[5]*dx+t[6]*dy;
    if(u<-.0001||v<-.0001||u+v>1.0001)continue;
@@ -587,7 +628,53 @@ function createWorld(scene,renderer,d,clouds,illumination){
     scene.overrideMaterial=null;sky.visible=true;climate.hideEffects(false);
    }
  }
- return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,setRange(choice){batches?.setRange(choice);return treeStep.setRange(choice)}};
+ // Only the nearest visible lake gets a reflection pass. Reproject cached
+ // frames between updates, using each lake's own horizontal water plane.
+ const mirrorCam=new T.PerspectiveCamera(),mirrorPos=new T.Vector3(),mirrorDir=new T.Vector3();
+ const look=new T.Vector3(),eye=new T.Vector3(),target=new T.Vector3();
+ let mirrorRT,lastLake=-1;
+ function reflectWater(cam,model){
+  if(!d.hydro||!renderer)return;
+  const plane=lakePlane.value,time=clock.value;
+  const {x,y,z}=cam.position;
+  let best=mobile?56:88,id=-1;
+  cam.getWorldDirection(look);
+  for(let i=0;i<d.hydro.length;i++){
+   const [l,b,r,t,h]=d.hydro[i];
+   const dist=Math.hypot(x-clamp(x,l,r),-z-clamp(-z,b,t),y-h);
+   if(dist>=best||y<h+.06)continue;
+   if(look.x*((l+r)/2-x)+look.z*(-(t+b)/2-z)+look.y*(h-y)<-.5*Math.hypot(t-b,r-l))continue;
+   best=dist;id=i;
+  }
+  if(id<0){plane.y=0;return}
+  const h=d.hydro[id][4];
+  plane.set(h,1-smoothStepWater(best/(mobile?56:88)),0,d.hydro[id][5]||0);
+  if(!mirrorRT){
+   const width=mobile?288:512;
+   mirrorRT=new T.WebGLRenderTarget(width,width,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
+  }
+  const age=time-mirrorStamp;
+  if(id===lastLake && age>=0 && age<(mobile?.18:.105) && mirrorPos.distanceToSquared(cam.position)<6.25 && mirrorDir.dot(look)>.975)return;
+  lastLake=id;mirrorStamp=time;mirrorPos.copy(cam.position);mirrorDir.copy(look);
+  eye.set(x,2*h-y,z);
+  target.copy(look);target.y*=-1;target.add(eye);
+  mirrorCam.position.copy(eye);mirrorCam.up.set(0,-1,0);mirrorCam.lookAt(target);
+  mirrorCam.aspect=cam.aspect;mirrorCam.fov=Math.min(106,cam.fov+9);
+  mirrorCam.near=.21;mirrorCam.far=mobile?240:355;
+  mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
+  reflectedVP.value.multiplyMatrices(mirrorCam.projectionMatrix,mirrorCam.matrixWorldInverse);
+  const wasVisible=model?.visible;
+  if(model)model.visible=false;
+  plane.z=1;reflectedMap.value=null;climate.hideEffects(true);
+  const original=renderer.getRenderTarget();
+  renderer.setRenderTarget(mirrorRT);
+  renderer.render(scene,mirrorCam);
+  renderer.setRenderTarget(original);
+  climate.hideEffects(false);plane.z=0;reflectedMap.value=mirrorRT.texture;
+  if(model)model.visible=wasVisible;
+ }
+ function smoothStepWater(d){d=clamp((d-.57)/.43,0,1);return d*d*(3-2*d)}
+ return {floor,wall,structure,dry,stream,update,base,riderShadow,shadeRider,setClimate,reflectWater,setRange(choice){batches?.setRange(choice);return treeStep.setRange(choice)}};
 }
 
 

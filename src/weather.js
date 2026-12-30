@@ -29,5 +29,6 @@ function makeWeather(world,show){
  $('restoreSky').onclick=()=>{prefs={...defaults};apply()};
  $('forecast').onclick=()=>show('weather');
  $('weather').onclick=e=>{if(e.target===$('weather'))show('')};
- apply(false)
+ apply(false);
+ return {get raining(){return prefs.weather==='rain'}}
 }

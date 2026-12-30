@@ -18,6 +18,7 @@ function makeMap(d,s,visits,jump,show){
  for(let a of [[10,'#c0c7b5'],[8,'#fffdf1']]){
   art.strokeStyle=a[1];art.lineWidth=a[0];for(let road of roads)polygon(art,road)
  }
+ for(let p of d.walkBridges)polygon(art,p,'#f6deab');
  for(let b of buildings){art.strokeStyle='#97b1ae';art.lineWidth=2;polygon(art,b,'#fff1d5');art.stroke()}
  art.strokeStyle='#92766c';art.lineWidth=3;
  for(let p of d.fences?.walls||[])polygon(art,p);
@@ -28,6 +29,7 @@ function makeMap(d,s,visits,jump,show){
   if(k>1.6){
    c.lineCap=c.lineJoin='round';c.strokeStyle='#fffdf2';c.lineWidth=7.15;
    for(let p of roads)if(p.some(e=>Math.abs(e[0]-dx)<w/k*.6+65&&Math.abs(e[1]-dy)<h/k*.6+65))polygon(c,p);
+   for(let p of d.walkBridges)polygon(c,p,'#f6deab');
    for(let b of buildings)if(Math.abs(b[0][0]-dx)<w/k*.6+150&&Math.abs(b[0][1]-dy)<h/k*.6+150){
     c.lineWidth=1.4;c.strokeStyle='#a3b0a5';polygon(c,b,'#ffedcf');c.stroke();
    }
@@ -71,7 +73,7 @@ function makeMap(d,s,visits,jump,show){
    let x=X(a.sx),y=Y(a.sy);
    if(x<-6||y<-6||x>W+6||y>H+6)continue;
    dot(ctx,x,y,visits.has(a.key)?'#139582':'#335572',scale>.41?6:4);
-   if(scale>.74||scale>.27&&['southgate','clock','614119172','614119184','ningyin','xihu','205489317','qilin','qilinfield','zijing','arboretum'].includes(a.key)){
+   if(scale>.74||scale>.27&&['southgate','clock','614119172','614119184','ningyin','xihu','205489317','qilin','qilinfield','chebei','zijing','arboretum'].includes(a.key)){
     ctx.font='bold 12px Microsoft YaHei,sans-serif';
     let w=ctx.measureText(a.name).width*.5+5;
     if(a===selected||x-w<0||x+w>W||used.some(p=>Math.abs(x-p[0])<w+p[2]&&Math.abs(y-12-p[1])<20))continue;
